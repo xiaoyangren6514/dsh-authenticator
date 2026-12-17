@@ -1,5 +1,7 @@
-import React, { useContext, useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createCopyFeedback } from './feedback.js'
 import { secondsLeft, totp } from './otp.js'
+import { passwordHint } from './vault.js'
 
 export const Text = React.createContext(null)
 export const useT = () => useContext(Text)
@@ -84,10 +86,18 @@ export function Secret({ label, ...props }) {
   )
 }
 export function Passwords({ label = 'password' }) {
-  const t = useT()
+  const t = useT(),
+    [predictable, setPredictable] = useState(false)
   return (
     <>
-      <Secret label={t(label)} name="password" autoComplete="new-password" placeholder={t('hint')} />
+      <Secret
+        label={t(label)}
+        name="password"
+        autoComplete="new-password"
+        placeholder={t('hint')}
+        onInput={(e) => setPredictable(passwordHint(e.currentTarget.value))}
+      />
+      {predictable && <small role="status">{t('weakHint')}</small>}
       <Secret label={t('repeat')} name="repeat" autoComplete="new-password" />
     </>
   )
@@ -160,16 +170,16 @@ export function Modal({ title, close, busy, children }) {
     </dialog>
   )
 }
-export function Card({ item, now, mask, onPin, onEdit, notice }) {
+export function Card({ item, badge, now, mask, onPin, onEdit, notice }) {
   const t = useT(),
     [value, set] = useState(null),
-    [copied, mark] = useState(false),
-    timer = useRef()
+    [copiedFrame, mark] = useState(null),
+    [feedback] = useState(() => createCopyFeedback(mark))
   const { period, issuer, account, pinned, digits } = item,
     frame = Math.floor(now / period),
     left = secondsLeft(period, now)
   const name = issuer || account,
-    identity = [issuer, account].filter(Boolean).join(' ')
+    identity = [issuer, account, badge].filter(Boolean).join(' ')
   useEffect(() => {
     let live = true
     totp(item, frame * period)
@@ -183,22 +193,22 @@ export function Card({ item, now, mask, onPin, onEdit, notice }) {
       live = false
     }
   }, [frame, item, period])
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const code = value?.frame === frame && value.item === item && value.code
+  useLayoutEffect(() => {
+    mark(null)
+    return feedback.cancel
+  }, [item, feedback])
+  const current = value?.frame === frame && value.item === item ? value : null
+  const code = current?.code
   const shown = !code || mask ? '•'.repeat(digits) : code,
     mid = Math.floor(digits / 2)
-  async function copy() {
-    const at = Math.floor(Date.now() / 1000)
-    if (!code || Math.floor(at / period) !== frame) return notice(t('clockError'))
-    try {
-      await navigator.clipboard.writeText(code)
-      mark(true)
-      clearTimeout(timer.current)
-      timer.current = setTimeout(() => mark(false), 1500)
-      notice(t(secondsLeft(period, at) <= 5 ? 'soon' : 'copied'))
-    } catch {
-      notice(t('denied'))
-    }
+  function copy() {
+    return feedback.copy({
+      code,
+      frame,
+      period,
+      write: (text) => navigator.clipboard.writeText(text),
+      notify: (key, validUntilMs) => notice(t(key), validUntilMs),
+    })
   }
   return (
     <article className="bs-card">
@@ -209,6 +219,7 @@ export function Card({ item, now, mask, onPin, onEdit, notice }) {
         <div className="bs-id" title={identity}>
           <strong>{name}</strong>
           {issuer && account && <small>{account}</small>}
+          {badge && <small className="bs-badge">{badge}</small>}
         </div>
         <Tool
           name="pin"
@@ -219,7 +230,7 @@ export function Card({ item, now, mask, onPin, onEdit, notice }) {
         <Tool name="edit" label={`${t('edit')} ${identity}`} onClick={onEdit} />
       </div>
       <div className="bs-line">
-        {value?.failed ? (
+        {current?.failed ? (
           <small role="alert">{t('clockError')}</small>
         ) : (
           <button
@@ -233,7 +244,7 @@ export function Card({ item, now, mask, onPin, onEdit, notice }) {
             <span>
               {shown.slice(0, mid)} {shown.slice(mid)}
             </span>
-            <Icon name={copied ? 'check' : 'copy'} />
+            <Icon name={code && copiedFrame === frame ? 'check' : 'copy'} />
           </button>
         )}
         <span className={'bs-count' + (left <= 5 ? ' bs-warn' : '')} title={`${t('expires')} ${left}`}>

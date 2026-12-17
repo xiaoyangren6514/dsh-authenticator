@@ -1,6 +1,6 @@
 {
   "name": "dsh-totp",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "BlueSec local TOTP authenticator for DeepSeek Harness",
   "type": "module",

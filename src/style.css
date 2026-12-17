@@ -207,6 +207,9 @@
 .bs-root .bs-reveal button {
   pointer-events: auto;
 }
+.bs-gate-wrapper {
+  height: 100%;
+}
 .bs-gate {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.13fr);
@@ -420,7 +423,7 @@
   height: 38px;
   color: var(--blue);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
 }
 .bs-count svg {
@@ -432,7 +435,64 @@
   stroke-linecap: round;
 }
 .bs-warn {
-  color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 80%, var(--ink));
+  color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--ink));
+}
+.bs-root .bs-badge {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: normal;
+}
+.bs-root .bs-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.bs-root .bs-choice input {
+  flex: none;
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+}
+.bs-root .bs-preview {
+  max-height: 34dvh;
+  overflow: auto;
+  display: grid;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.bs-preview section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.bs-preview section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.bs-preview small {
+  display: block;
+}
+.bs-root .bs-confirm {
+  background: var(--tint);
+  padding: 12px;
+  border-radius: 10px;
+}
+.bs-root .bs-proof {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bs-proof output {
+  font:
+    600 24px/1.5 ui-monospace,
+    monospace;
+  white-space: pre;
 }
 .bs-tip {
   display: block;

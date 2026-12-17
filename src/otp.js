@@ -56,7 +56,8 @@ export function validate(item) {
   check(item && typeof item === 'object', 'badFile')
   const { algorithm, digits, period, pinned } = item
   const issuer = label(item.issuer),
-    account = label(item.account)
+    account = label(item.account),
+    note = item.note === undefined ? '' : label(item.note)
   check(issuer || account, 'badName')
   check(
     ['SHA1', 'SHA256', 'SHA512'].includes(algorithm) &&
@@ -68,7 +69,9 @@ export function validate(item) {
   )
   const { secret, bytes } = base32(item.secret)
   bytes.fill(0)
-  return { issuer, account, secret, algorithm, digits, period, pinned: pinned === true }
+  const result = { issuer, account, secret, algorithm, digits, period, pinned: pinned === true }
+  if (note) result.note = note
+  return result
 }
 
 export function parseURI(raw) {
@@ -90,7 +93,13 @@ export function parseURI(raw) {
     const eq = pair.indexOf('=')
     const key = decode(pair.slice(0, eq)).toLowerCase()
     check(eq > 0 && !params.has(key), 'badURI')
-    params.set(key, decode(pair.slice(eq + 1)))
+    const rawValue = pair.slice(eq + 1)
+    let value = decode(rawValue)
+    // A matching path prefix disambiguates literal '+'. Form decoding must leave %2B intact.
+    if (key === 'issuer' && rawValue.includes('+') && (!prefix || value.trim() !== prefix)) {
+      value = decode(rawValue.replaceAll('+', ' '))
+    }
+    params.set(key, value)
   }
   const issuer = (params.get('issuer') ?? prefix).trim()
   check(!prefix || issuer === prefix, 'conflict')

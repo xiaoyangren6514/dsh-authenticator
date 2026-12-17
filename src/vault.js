@@ -1,4 +1,4 @@
-import { check, merge, Problem } from './otp.js'
+import { check, merge, Problem, validate } from './otp.js'
 
 const encoder = new TextEncoder()
 const BACKUP = encoder.encode('BS01'),
@@ -9,8 +9,23 @@ export const empty = { items: [], idle: 5, masked: false }
 const random = (length) => crypto.getRandomValues(new Uint8Array(length))
 
 export function passwordCheck(password, repeat) {
-  check(password.trim().length >= 12 && password.length <= 256, 'weak')
+  // Keep the input's UTF-16 upper bound. TextEncoder would replace lone surrogates with U+FFFD.
+  check(
+    password.length <= 256 && !/[\uD800-\uDFFF]/u.test(password) && [...password.trim()].length >= 12,
+    'weak',
+  )
   check(password === repeat, 'mismatch')
+}
+
+export function passwordHint(password) {
+  const value = password.trim().toLowerCase()
+  if (value.length > 256 || [...value].length < 12) return false
+  if (/^(.+)\1+$/u.test(value)) return true
+  const reverse = [...value].reverse().join('')
+  return ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm'].some((row) => {
+    const sequence = row.repeat(1 + Math.ceil(value.length / row.length))
+    return sequence.includes(value) || sequence.includes(reverse)
+  })
 }
 
 export async function derive(password, salt = random(16)) {
@@ -85,10 +100,17 @@ export async function backup(items, password) {
   check(items.length, 'noItems')
   return seal(items, await derive(password), BACKUP)
 }
-export async function recover(bytes, password) {
+async function readBackup(bytes, password) {
   const { value } = await unseal(bytes, password, BACKUP)
   check(Array.isArray(value) && value.length, 'badFile')
-  return merge([], value)
+  return value
+}
+export async function readCandidates(bytes, password) {
+  const items = await readBackup(bytes, password)
+  return items.map((item) => ({ ...validate(item), id: crypto.randomUUID() }))
+}
+export async function recover(bytes, password) {
+  return merge([], await readBackup(bytes, password))
 }
 export async function unlock(record, password) {
   const { keys, value } = await unseal(record.bytes, password, LOCAL)

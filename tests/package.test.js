@@ -6,6 +6,10 @@ import { messages } from '../src/strings.js'
 const text = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8')
 test('built client, manifest, patch and locale resources agree', async () => {
   const pkg = JSON.parse(await text('package.json'))
+  const lock = JSON.parse(await text('package-lock.json'))
+  assert.equal(pkg.version, '0.1.0')
+  assert.equal(lock.version, pkg.version)
+  assert.equal(lock.packages[''].version, pkg.version)
   const client = await text(pkg.exports['./client'])
   assert.ok(client.startsWith(`window.__ModuleLoader__.load({id:'${pkg.name}'`))
   assert.ok((await text(pkg.dsh.bundle.patch)).includes('name: ' + pkg.name))
@@ -17,7 +21,15 @@ test('built client, manifest, patch and locale resources agree', async () => {
     assert.equal(messages[lang].title, meta.title)
     assert.ok(meta.description)
     assert.ok(Object.values(messages[lang]).every(Boolean))
-    for (const file of ['main.jsx', 'editor.jsx', 'components.jsx', 'otp.js', 'vault.js']) {
+    for (const file of [
+      'main.jsx',
+      'editor.jsx',
+      'components.jsx',
+      'review.jsx',
+      'feedback.js',
+      'otp.js',
+      'vault.js',
+    ]) {
       const code = await text('src/' + file)
       for (const [, key] of code.matchAll(/\b(?:t|report|Problem)\(\s*['"](\w+)['"]/g))
         assert.ok(messages[lang][key], `${lang}/${key}`)

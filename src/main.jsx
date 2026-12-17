@@ -1,8 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { messages } from './strings.js'
 import { Text, Card, Dial, Icon, Tool, Modal, Passwords, Secret, useT } from './components.jsx'
 import { Editor } from './editor.jsx'
-import { Problem, check, merge } from './otp.js'
+import { Problem, check } from './otp.js'
+import { badges, planRestore, resolveName, sameNames } from './accounts.js'
+import { prepareRestore } from './recovery.js'
+import { connectTabs, maskState } from './privacy.js'
+import { Identity, NameReview, RestoreReview } from './review.jsx'
 import * as vault from './vault.js'
 import css from './style.css'
 
@@ -54,6 +66,9 @@ function Alert({ message }) {
       weak: 'password',
       mismatch: 'repeat',
       confirmErase: 'confirm',
+      distinctNote: 'note',
+      differentPassword: 'password',
+      verifyNew: 'verified',
     }[message]
     const field =
       message === 'decrypt'
@@ -92,7 +107,7 @@ function BackupFields() {
 }
 async function readBackup({ file, backup }) {
   check(file?.size && file.size <= vault.MAX, 'badFile')
-  return vault.recover(new Uint8Array(await file.arrayBuffer()), backup)
+  return vault.readCandidates(new Uint8Array(await file.arrayBuffer()), backup)
 }
 function download(bytes) {
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
@@ -122,8 +137,8 @@ function Gate({ existing, submit, open, busy, error }) {
             {t(existing ? 'unlock' : 'start')}
           </button>
           {existing ? (
-            <button type="button" className="bs-link" onClick={() => open('reset')}>
-              {t('forgot')}
+            <button type="button" className="bs-link" onClick={() => open('restore')}>
+              {t('forgot')} {t('restore')}
             </button>
           ) : (
             <>
@@ -195,16 +210,25 @@ function App() {
     search = useRef()
   const panel = useRef(),
     data = session?.data
-  function notice(text) {
+  const [mask, dispatchMask] = useReducer(maskState, { hidden: true, pending: false })
+  const [plan, setPlan] = useState(null)
+  const labels = useMemo(() => badges(data?.items || []), [data?.items])
+  const generation = epoch.current
+  function notice(text, validUntilMs = Infinity) {
+    if (generation !== epoch.current) return
     clearTimeout(timeout.current)
     setToast(text)
-    timeout.current = setTimeout(() => setToast(''), 2400)
+    timeout.current = setTimeout(
+      () => setToast(''),
+      Math.min(2400, Math.max(0, validUntilMs - Date.now())),
+    )
   }
   function resetFilter() {
     setQuery('')
     setFilter(false)
   }
   function open(page = '', token = null) {
+    if (page !== 'preview') setPlan(null)
     setModal(page)
     setItem(token)
     report('')
@@ -217,6 +241,7 @@ function App() {
     setToast('')
     setLoaded(false)
     setSession(null)
+    dispatchMask({ type: 'init', hidden: true })
     setFatal('')
     open()
     resetFilter()
@@ -234,10 +259,7 @@ function App() {
   }, [])
   useEffect(() => {
     lock()
-    if (window.BroadcastChannel) {
-      channel.current = new BroadcastChannel(feature)
-      channel.current.onmessage = () => lock('stale')
-    }
+    channel.current = connectTabs(window, (kind) => lock(kind === 'lock' ? 'remoteLock' : 'stale'))
     const hide = () => lock()
     window.addEventListener('pagehide', hide)
     return () => {
@@ -248,8 +270,9 @@ function App() {
     }
   }, [lock])
   useEffect(() => {
-    if (!data) return
-    const expired = () => Date.now() - last.current >= data.idle * 60000 || Date.now() < last.current
+    if (!data && !plan) return
+    const expired = () =>
+      Date.now() - last.current >= (data?.idle ?? vault.empty.idle) * 60000 || Date.now() < last.current
     const tick = () => {
       if (expired()) lock()
       else setNow(seconds())
@@ -286,10 +309,15 @@ function App() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [data?.idle, modal, lock])
+  }, [data?.idle, modal, lock, plan])
   useEffect(() => {
     if (data) panel.current?.focus({ preventScroll: true })
   }, [!!data])
+  useEffect(() => {
+    if (!data || !mask.pending || busy || working.current) return
+    dispatchMask({ type: 'writing' })
+    if (data.masked !== mask.hidden) save({ ...data, masked: mask.hidden }, true)
+  }, [data, mask, busy])
 
   async function perform(fn) {
     if (working.current) return
@@ -316,15 +344,16 @@ function App() {
     last.current = Date.now()
     setNow(seconds())
     setSession({ keys, data })
+    dispatchMask({ type: 'init', hidden: data.masked })
     open()
     resetFilter()
   }
   async function commit(alive, next, keys, message, stay = false) {
     if (!alive()) return
     const saved = await vault.save(record, next, keys)
+    channel.current?.send('changed')
     if (!alive()) return
     setRecord(saved)
-    channel.current?.postMessage('changed')
     if (!session) enter(keys, next)
     else {
       setSession({ keys, data: next })
@@ -333,7 +362,16 @@ function App() {
     if (message) notice(message)
   }
   function save(next, stay = false) {
-    perform((alive) => commit(alive, next, session.keys, stay ? '' : t('done'), stay))
+    perform((alive) =>
+      commit(alive, { ...next, masked: mask.hidden }, session.keys, stay ? '' : t('done'), stay),
+    )
+  }
+  function restore(choices, fields) {
+    perform(async (alive) => {
+      const { next, keys } = await prepareRestore({ plan, choices, fields, session, record })
+      await commit(alive, next, keys, `${t('restored')} ${next.items.length}`)
+      if (alive()) resetFilter()
+    })
   }
   function submit(e) {
     e.preventDefault()
@@ -344,25 +382,18 @@ function App() {
         check(confirm === 'DELETE', 'confirmErase')
         await vault.erase(record)
         if (alive()) {
-          channel.current?.postMessage('changed')
+          channel.current?.send('changed')
           lock()
         }
       } else if (modal === 'restore') {
-        if (!session) vault.passwordCheck(password, repeat)
-        const list = await readBackup(values),
-          base = data || vault.empty,
-          items = merge(base.items, list)
-        const count = items.length - base.items.length
-        check(count > 0, 'duplicate')
-        await commit(
-          alive,
-          { ...base, items },
-          session?.keys || (await vault.derive(password)),
-          `${t('imported')} ${count}`,
-        )
-        if (alive()) resetFilter()
+        const list = await readBackup(values)
+        if (!alive()) return
+        last.current = Date.now()
+        setPlan(planRestore(data?.items || [], list))
+        open('preview')
       } else if (modal === 'export') {
         vault.passwordCheck(password, repeat)
+        check(current !== password, 'differentPassword')
         await vault.unlock(record, current)
         if (!alive()) return
         const bytes = await vault.backup(data.items, password)
@@ -384,10 +415,14 @@ function App() {
       }
     })
   }
-  function upsert(value) {
+  function upsert(value, resolution) {
     perform(async (alive) => {
       check(!data.items.some((a) => a.secret === value.secret && a.id !== value.id), 'duplicate')
-      const items = item ? data.items.map((a) => (a.id === item.id ? value : a)) : [value, ...data.items]
+      if (!resolution && sameNames(data.items, value).length) {
+        open('nameReview', value)
+        return
+      }
+      const items = resolveName(data.items, value, resolution)
       await commit(alive, { ...data, items }, session.keys, t('done'))
       if (alive()) resetFilter()
     })
@@ -404,19 +439,21 @@ function App() {
     .filter(
       (a) =>
         (!filter || a.pinned) &&
-        `${a.issuer} ${a.account}`.toLowerCase().includes(query.trim().toLowerCase()),
+        `${a.issuer} ${a.account} ${a.note || ''}`.toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort(
       (a, b) =>
         Number(b.pinned) - Number(a.pinned) ||
         `${a.issuer} ${a.account}`.localeCompare(`${b.issuer} ${b.account}`),
     )
-  const modalAction = { reset: 'erase', change: 'save', export: 'download', restore: 'merge' }
+  const modalAction = { reset: 'erase', change: 'save', export: 'download', restore: 'inspectBackup' }
   return (
     <>
       {busy && !modal && <progress aria-label={t('busy')} />}
       {!data ? (
-        <Gate existing={!!record} submit={submit} open={open} busy={busy} error={!modal && error} />
+        <div ref={panel} className="bs-gate-wrapper">
+          <Gate existing={!!record} submit={submit} open={open} busy={busy} error={!modal && error} />
+        </div>
       ) : (
         <div ref={panel} tabIndex={-1} className="bs-content">
           <header className="bs-line">
@@ -429,12 +466,16 @@ function App() {
             </div>
             {!!data.items.length && (
               <Tool
-                name={data.masked ? 'hide' : 'eye'}
-                label={t(data.masked ? 'show' : 'hide')}
-                onClick={() => save({ ...data, masked: !data.masked }, true)}
+                name={mask.hidden ? 'hide' : 'eye'}
+                label={t(mask.hidden ? 'show' : 'hide')}
+                onClick={() => dispatchMask({ type: 'toggle' })}
               />
             )}
-            <Tool name="lock" label={t('lock')} onClick={() => lock()} />
+            <Tool
+              name="lock"
+              label={t('lock')}
+              onClick={() => lock(channel.current?.send('lock') === false ? 'localLockOnly' : '')}
+            />
             <Tool name="settings" label={t('settings')} onClick={() => open('settings')} />
             {!!data.items.length && (
               <button className="bs-primary" onClick={() => open('add')}>
@@ -477,7 +518,8 @@ function App() {
                       <Card
                         key={a.id}
                         item={a}
-                        mask={data.masked}
+                        mask={mask.hidden}
+                        badge={labels.get(a.id)}
                         now={now}
                         notice={notice}
                         onPin={() =>
@@ -528,11 +570,28 @@ function App() {
           {['edit', 'add'].includes(modal) && (
             <Editor item={item} submit={upsert} report={report} remove={() => open('remove', item)} />
           )}
+          {modal === 'nameReview' && (
+            <NameReview
+              items={data.items}
+              candidate={item}
+              now={now}
+              masked={mask.hidden}
+              save={(resolution) => upsert(item, resolution)}
+              cancel={() => open()}
+            />
+          )}
+          {modal === 'preview' && plan && (
+            <RestoreReview
+              plan={plan}
+              locked={!session}
+              replace={!!record && !session}
+              submit={restore}
+              cancel={() => open()}
+            />
+          )}
           {modal === 'remove' && (
             <>
-              <strong>
-                {item.issuer} {item.account}
-              </strong>
+              <Identity row={item} badge={labels.get(item.id)} />
               <p>{t('removeText')}</p>
               <div className="bs-line">
                 <button onClick={() => open('edit', item)}>{t('cancel')}</button>
@@ -580,15 +639,19 @@ function App() {
               )}
               {modal === 'restore' && (
                 <>
-                  <p>{t(session ? 'importHelp' : 'firstRestore')}</p>
+                  <p>{t(session ? 'importHelp' : record ? 'recoverLocked' : 'firstRestore')}</p>
                   <BackupFields />
-                  {!session && <Passwords label="newPass" />}
                 </>
               )}
               <button type="submit" className={modal === 'reset' ? 'bs-danger' : 'bs-primary'}>
                 {t(modalAction[modal])}
               </button>
             </form>
+          )}
+          {modal === 'restore' && !session && record && (
+            <button type="button" className="bs-link bs-danger" onClick={() => open('reset')}>
+              {t('reset')}
+            </button>
           )}
           <Alert message={error} />
           {busy && <progress aria-label={t('busy')} />}

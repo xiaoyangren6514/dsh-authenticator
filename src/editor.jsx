@@ -278,6 +278,15 @@ export function Editor({ item, submit, remove, report }) {
                   placeholder="name@example.com"
                 />
               </label>
+              <label>
+                {t('note')}
+                <input
+                  name="note"
+                  maxLength={80}
+                  defaultValue={initial.note || ''}
+                  placeholder={t('noteExample')}
+                />
+              </label>
               {item ? (
                 <small>{t('keep')}</small>
               ) : (
