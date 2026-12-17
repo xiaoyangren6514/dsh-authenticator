@@ -3,6 +3,7 @@ import { createQrDecoder, readImagePixels } from './qr.js'
 import { defaults, parseURI, validate, check, Problem } from './otp.js'
 import { Icon, Secret, useT } from './components.jsx'
 import { clipboardImage } from './clipboard.js'
+import { qrKind } from './qr-content.js'
 
 const ICON_CHOICES = [
   ['code', 'iconCode'],
@@ -62,7 +63,7 @@ function Scanner({ accept, report, pastedFile, onPasted }) {
       const pixels = readImagePixels(image, image.width, image.height)
       image.close()
       image = null
-      const value = await decoder.current?.decode(pixels)
+      const value = await decoder.current?.decode(pixels, { robust: true })
       if (!live.current) return
       check(value, 'unreadable')
       accept(value)
@@ -224,6 +225,10 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
     report('')
   }
   function accept(text, fromQr = false) {
+    if (fromQr && qrKind(text) === 'passkey') {
+      report('passkeyQr')
+      return
+    }
     try {
       const value = parseURI(text)
       if (draft || parsed) {

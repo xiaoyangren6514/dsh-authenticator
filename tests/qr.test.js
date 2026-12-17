@@ -32,3 +32,35 @@ test('blank images and non-TOTP QR payloads cannot add accounts', () => {
   assert.equal(decodePixels({ data: new Uint8ClampedArray(40000), width: 100, height: 100 }), undefined)
   assert.throws(() => parseURI(decodePixels(pixels('https://example.org', false))), /badURI/)
 })
+
+function roundedPixels(uri, scale = 6) {
+  const { modules } = QRCode.create(uri)
+  const margin = 4,
+    width = (modules.size + margin * 2) * scale
+  const data = new Uint8ClampedArray(width * width * 4).fill(255)
+  for (let row = 0; row < modules.size; row++) {
+    for (let col = 0; col < modules.size; col++) {
+      if (!modules.get(row, col)) continue
+      const cx = (col + margin + 0.5) * scale,
+        cy = (row + margin + 0.5) * scale
+      for (let y = Math.floor(cy - scale / 2); y < cy + scale / 2; y++) {
+        for (let x = Math.floor(cx - scale / 2); x < cx + scale / 2; x++) {
+          if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > scale * 0.36) continue
+          const i = (y * width + x) * 4
+          data[i] = data[i + 1] = data[i + 2] = 0
+        }
+      }
+    }
+  }
+  return { data, width, height: width }
+}
+
+test('rounded dot QR codes decode with the robust fallback only', () => {
+  const uri =
+    'otpauth://totp/Demo%3Aalice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Demo'
+  const image = roundedPixels(uri)
+  assert.equal(decodePixels(image), undefined)
+  assert.equal(decodePixels(image, true), uri)
+  const blank = { data: new Uint8ClampedArray(100 * 100 * 4).fill(255), width: 100, height: 100 }
+  assert.equal(decodePixels(blank, true), undefined)
+})

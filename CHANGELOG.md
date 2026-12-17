@@ -32,6 +32,8 @@ and releases use [Semantic Versioning](https://semver.org/).
   search terms. The release check verifies relative links against the npm file list.
 - Pasting a QR screenshot works from any add-account tab, including clipboard
   `files` and `items`, with a dedicated message for non-TOTP QR content.
+- Round-dot QR images use a bounded robust decoding retry for still images;
+  FIDO/Passkey QR codes show a dedicated non-TOTP explanation.
 
 ### Changed
 

@@ -86,6 +86,7 @@ test('worker decoder posts transferable pixels and resolves only the matching re
   const firstPost = worker.posts[0]
   assert.equal(firstPost.message.width, 3)
   assert.equal(firstPost.message.height, 2)
+  assert.equal(firstPost.message.robust, false)
   assert.notEqual(firstPost.message.buffer, firstImage.data.buffer)
   assert.deepEqual(new Uint8ClampedArray(firstPost.message.buffer), firstImage.data)
   assert.equal(firstPost.transfer.length, 1)
@@ -156,5 +157,19 @@ test('worker construction failure falls back cleanly and unsupported environment
   assert.equal(local.usesWorker, false)
   assert.equal(await local.decode(blankImage()), null)
   assert.equal(decodePixels(blankImage()), undefined)
+  local.dispose()
+})
+
+test('worker protocol carries the robust flag and uses it when the worker fails', async () => {
+  const { decoder } = harness()
+  const pending = decoder.decode(blankImage(), { robust: true })
+  const worker = FakeWorker.current
+  const post = worker.posts.at(-1)
+  assert.equal(post.message.robust, true)
+  worker.onerror({ preventDefault() {} })
+  assert.equal(await pending, null)
+  assert.equal(decoder.usesWorker, false)
+  const local = createQrDecoder({ Worker: null })
+  assert.equal(await local.decode(blankImage(), { robust: true }), null)
   local.dispose()
 })

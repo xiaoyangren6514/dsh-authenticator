@@ -9,6 +9,8 @@ export function readImagePixels(source, width, height) {
   canvas.height = Math.max(1, Math.round(height * scale))
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('Canvas unavailable')
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(source, 0, 0, canvas.width, canvas.height)
   return context.getImageData(0, 0, canvas.width, canvas.height)
 }
@@ -45,9 +47,9 @@ export function createQrDecoder(options = {}) {
       objectUrl = null
     }
   }
-  function localResult(image) {
+  function localResult(image, robust = false) {
     try {
-      return decodePixels(image) ?? null
+      return decodePixels(image, robust) ?? null
     } catch {
       return null
     }
@@ -56,7 +58,7 @@ export function createQrDecoder(options = {}) {
     const waiting = [...pending.values()]
     pending.clear()
     retire()
-    for (const request of waiting) request.resolve(localResult(request.image))
+    for (const request of waiting) request.resolve(localResult(request.image, request.robust))
   }
   function settle(value) {
     const waiting = [...pending.values()]
@@ -86,18 +88,19 @@ export function createQrDecoder(options = {}) {
     }
   }
 
-  function decode(image) {
+  function decode(image, options = {}) {
     if (disposed) return Promise.resolve(null)
-    if (!worker) return Promise.resolve(localResult(image))
+    const robust = options.robust === true
+    if (!worker) return Promise.resolve(localResult(image, robust))
     return new Promise((resolve, reject) => {
       const id = next++
       try {
         const buffer = image.data.slice().buffer
-        pending.set(id, { resolve, reject, image })
-        worker.postMessage({ id, width: image.width, height: image.height, buffer }, [buffer])
+        pending.set(id, { resolve, reject, image, robust })
+        worker.postMessage({ id, width: image.width, height: image.height, buffer, robust }, [buffer])
       } catch {
         pending.delete(id)
-        resolve(localResult(image))
+        resolve(localResult(image, robust))
       }
     })
   }

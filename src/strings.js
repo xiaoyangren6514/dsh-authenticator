@@ -227,6 +227,10 @@ const pairs = {
     '这张二维码不是标准的 TOTP 设置码（otpauth://totp/）。请确认复制的是目标服务的两步验证设置二维码；不支持 HOTP 或批量迁移码。',
     'This QR code is not a standard TOTP setup code (otpauth://totp/). Make sure it is the service’s two-step verification setup QR code; HOTP and batch migration codes are unsupported.',
   ],
+  passkeyQr: [
+    '这是通行密钥（Passkey / FIDO）二维码，不能用于 TOTP 动态验证码。请在目标服务选择「使用验证器应用」或「手动输入设置密钥」，再扫描显示的 TOTP 二维码。',
+    'This is a passkey (FIDO) QR code, not a TOTP setup code. Choose “Authenticator app” or “Enter setup key manually” at the service, then scan the TOTP QR code it shows.',
+  ],
   badImage: ['请选择小于 8 MB 的 PNG、JPEG 或 WebP 图片。', 'Choose a PNG, JPEG or WebP under 8 MB.'],
   remove: ['删除账户', 'Delete account'],
   removeText: [

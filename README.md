@@ -133,6 +133,9 @@ and cloud sync are not supported.
   remains `dsh-totp-v1`, encrypted formats remain DS01/BS01, and the runtime panel/locale
   identifiers remain `dsh-totp` so existing vaults and panel selection survive the rename.
 - Do not rename those storage identifiers without a migration plan.
+- QR image import supports standard modules and common round-dot artwork. Passkey/FIDO,
+  HOTP and batch migration QR codes are not TOTP setup codes; when a passkey is detected,
+  choose “Authenticator app” or “Enter setup key manually” at the service instead.
 
 ## Develop and verify
 

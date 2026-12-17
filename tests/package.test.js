@@ -21,6 +21,7 @@ test('built client, manifest, patch and locale resources agree', async () => {
     assert.equal(messages[lang].title, meta.title)
     assert.ok(meta.description)
     assert.ok(messages[lang].qrNotTotp)
+    assert.ok(messages[lang].passkeyQr)
     assert.ok(Object.values(messages[lang]).every(Boolean))
     for (const file of [
       'main.jsx',
