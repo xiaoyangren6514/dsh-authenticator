@@ -1,27 +1,45 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { decodePixels } from './qr.js'
+import { createQrDecoder, readImagePixels } from './qr.js'
 import { defaults, parseURI, validate, check, Problem } from './otp.js'
 import { Icon, Secret, useT } from './components.jsx'
 
-function decodeImage(source, w, h) {
-  const scale = Math.min(1, 1600 / Math.max(w, h))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  return decodePixels(image)
-}
+const ICON_CHOICES = [
+  ['code', 'iconCode'],
+  ['cloud', 'iconCloud'],
+  ['mail', 'iconMail'],
+  ['chat', 'iconChat'],
+  ['server', 'iconServer'],
+  ['database', 'iconDatabase'],
+  ['shield', 'iconShield'],
+  ['wallet', 'iconWallet'],
+  ['globe', 'iconGlobe'],
+  ['terminal', 'iconTerminal'],
+]
+const TONE_CHOICES = [
+  [0, 'tone1'],
+  [1, 'tone2'],
+  [2, 'tone3'],
+  [3, 'tone4'],
+  [4, 'tone5'],
+  [5, 'tone6'],
+]
 
 function Scanner({ accept, report }) {
   const t = useT(),
     video = useRef(),
+    decoder = useRef(null),
     [camera, setCamera] = useState(false),
     [working, setWorking] = useState(false)
   const callbacks = useRef({ accept, report }),
     live = useRef(false)
   callbacks.current = { accept, report }
+  useEffect(() => {
+    decoder.current = createQrDecoder()
+    return () => {
+      decoder.current?.dispose()
+      decoder.current = null
+    }
+  }, [])
   useEffect(() => {
     live.current = true
     return () => {
@@ -40,7 +58,11 @@ function Scanner({ accept, report }) {
       )
       image = await createImageBitmap(file)
       if (!live.current) return
-      const value = decodeImage(image, image.width, image.height)
+      const pixels = readImagePixels(image, image.width, image.height)
+      image.close()
+      image = null
+      const value = await decoder.current?.decode(pixels)
+      if (!live.current) return
       check(value, 'unreadable')
       accept(value)
     } catch (e) {
@@ -88,20 +110,25 @@ function Scanner({ accept, report }) {
       const v = video.current
       v.srcObject = stream
       await v.play()
-      function tick() {
+      async function tick() {
         if (closed) return
         try {
-          const text = v.readyState >= 2 && decodeImage(v, v.videoWidth, v.videoHeight)
+          let text = null
+          if (v.readyState >= 2 && v.videoWidth > 0) {
+            const pixels = readImagePixels(v, v.videoWidth, v.videoHeight)
+            text = await decoder.current?.decode(pixels)
+            if (closed) return
+          }
           if (text) {
             stop()
             setCamera(false)
             callbacks.current.accept(text)
-          } else timer = setTimeout(tick, 225)
+          } else timer = setTimeout(() => tick().catch(fail), 225)
         } catch {
           fail()
         }
       }
-      tick()
+      tick().catch(fail)
     }
     const hide = () => {
       if (document.hidden) setCamera(false)
@@ -163,7 +190,7 @@ function Scanner({ accept, report }) {
   )
 }
 
-export function Editor({ item, submit, remove, report }) {
+export function Editor({ item, submit, remove, report, groupHints = [] }) {
   const t = useT(),
     [mode, setMode] = useState('manual'),
     [parsed, setParsed] = useState(null)
@@ -171,6 +198,7 @@ export function Editor({ item, submit, remove, report }) {
     [draft, setDraft] = useState(null),
     [uri, setUri] = useState('')
   const initial = item || draft || parsed || defaults
+  const toneValue = initial.tone === undefined ? 'auto' : String(initial.tone)
   function switchTo(next) {
     if (next === mode) return
     setCandidate(null)
@@ -201,8 +229,12 @@ export function Editor({ item, submit, remove, report }) {
     const data = Object.fromEntries(new FormData(e.currentTarget))
     if (mode === 'link') return accept(data.uri)
     try {
+      const tone = data.tone === 'auto' ? undefined : Number(data.tone)
       const value = validate({
         ...data,
+        group: data.group || undefined,
+        icon: data.icon === 'auto' ? undefined : data.icon,
+        tone,
         secret: item?.secret ?? data.secret,
         period: Number(data.period),
         digits: Number(data.digits),
@@ -287,6 +319,60 @@ export function Editor({ item, submit, remove, report }) {
                   placeholder={t('noteExample')}
                 />
               </label>
+              <div className="bs-appearance">
+                <label>
+                  {t('group')}
+                  <input
+                    name="group"
+                    list="bs-group-options"
+                    maxLength={24}
+                    defaultValue={initial.group || ''}
+                    placeholder={t('groupExample')}
+                  />
+                </label>
+                <label>
+                  {t('icon')}
+                  <select name="icon" defaultValue={initial.icon || 'auto'}>
+                    <option value="auto">{t('iconAuto')}</option>
+                    {ICON_CHOICES.map(([value, key]) => (
+                      <option key={value} value={value}>
+                        {t(key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <datalist id="bs-group-options">
+                  {[...new Set(groupHints)].map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <fieldset className="bs-tones">
+                  <legend>{t('tone')}</legend>
+                  <div className="bs-toneRow">
+                    <label className="bs-toneOption bs-toneAuto" title={t('toneAuto')}>
+                      <input
+                        type="radio"
+                        name="tone"
+                        value="auto"
+                        defaultChecked={toneValue === 'auto'}
+                      />
+                      <span className="bs-toneAutoLabel">{t('toneAuto')}</span>
+                    </label>
+                    {TONE_CHOICES.map(([value, key]) => (
+                      <label key={key} className={`bs-toneOption bs-tone${value}`} title={t(key)}>
+                        <input
+                          type="radio"
+                          name="tone"
+                          value={String(value)}
+                          defaultChecked={toneValue === String(value)}
+                        />
+                        <span className="bs-dot" aria-hidden="true" />
+                        <span className="bs-sr">{t(key)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
               {item ? (
                 <small>{t('keep')}</small>
               ) : (

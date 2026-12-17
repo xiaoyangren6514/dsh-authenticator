@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import QRCode from 'qrcode'
-import { decodePixels } from '../src/qr.js'
+import { decodePixels } from '../src/qr-core.js'
 import { parseURI, totp } from '../src/otp.js'
 
 function pixels(uri, invert) {

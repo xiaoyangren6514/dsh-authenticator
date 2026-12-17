@@ -8,13 +8,34 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import { messages } from './strings.js'
-import { Text, Card, Dial, Icon, Tool, Modal, Passwords, Secret, useT } from './components.jsx'
+import {
+  Text,
+  Card,
+  Dial,
+  Icon,
+  Tool,
+  Modal,
+  Passwords,
+  Secret,
+  useT,
+  BrandMark,
+} from './components.jsx'
 import { Editor } from './editor.jsx'
 import { Problem, check } from './otp.js'
-import { badges, planRestore, resolveName, sameNames } from './accounts.js'
+import {
+  badges,
+  groupOptions,
+  planRestore,
+  resolveName,
+  sameNames,
+  visibleAccounts,
+} from './accounts.js'
 import { prepareRestore } from './recovery.js'
 import { connectTabs, maskState } from './privacy.js'
-import { Identity, NameReview, RestoreReview } from './review.jsx'
+import { Identity, NameReview, RestoreReview, OrderDialog } from './review.jsx'
+import { preferencesOf, withPreferences } from './preferences.js'
+import { markBackedUp } from './inventory.js'
+import { BackupBar } from './BackupBar.jsx'
 import * as vault from './vault.js'
 import css from './style.css'
 
@@ -35,7 +56,7 @@ export function apply(ctx) {
       <Text.Provider value={t}>
         <section className="bs-root" lang={locale.active}>
           <style>{css}</style>
-          <App />
+          <App locale={locale.active} />
         </section>
       </Text.Provider>
     )
@@ -69,6 +90,7 @@ function Alert({ message }) {
       distinctNote: 'note',
       differentPassword: 'password',
       verifyNew: 'verified',
+      badGroup: 'group',
     }[message]
     const field =
       message === 'decrypt'
@@ -188,7 +210,7 @@ function Settings({ data, save, open }) {
   )
 }
 
-function App() {
+function App({ locale }) {
   const t = useT(),
     [loaded, setLoaded] = useState(false),
     [fatal, setFatal] = useState(''),
@@ -200,6 +222,7 @@ function App() {
     [busy, setBusy] = useState(false)
   const [query, setQuery] = useState(''),
     [filter, setFilter] = useState(false),
+    [groupFilter, setGroupFilter] = useState('*'),
     [toast, setToast] = useState(''),
     [now, setNow] = useState(seconds)
   const epoch = useRef(0),
@@ -213,6 +236,28 @@ function App() {
   const [mask, dispatchMask] = useReducer(maskState, { hidden: true, pending: false })
   const [plan, setPlan] = useState(null)
   const labels = useMemo(() => badges(data?.items || []), [data?.items])
+  const prefs = useMemo(() => preferencesOf(data), [data?.layout, data?.sort])
+  const { layout, sort } = prefs
+  const groups = useMemo(() => groupOptions(data?.items || [], locale), [data?.items, locale])
+  const activeGroup =
+    groupFilter !== '*' && groups.some((group) => group.key === groupFilter) ? groupFilter : '*'
+  const shown = useMemo(
+    () =>
+      visibleAccounts(data?.items || [], {
+        query,
+        pinnedOnly: filter,
+        group: activeGroup,
+        sort,
+        locale,
+      }),
+    [data?.items, query, filter, activeGroup, sort, locale],
+  )
+  const hasGroups = groups.length > 0 && (groups.length > 1 || groups[0].key !== 'none')
+  useEffect(() => {
+    if (data && groupFilter !== '*' && !groups.some((group) => group.key === groupFilter)) {
+      setGroupFilter('*')
+    }
+  }, [data, groupFilter, groups])
   const generation = epoch.current
   function notice(text, validUntilMs = Infinity) {
     if (generation !== epoch.current) return
@@ -226,6 +271,7 @@ function App() {
   function resetFilter() {
     setQuery('')
     setFilter(false)
+    setGroupFilter('*')
   }
   function open(page = '', token = null) {
     if (page !== 'preview') setPlan(null)
@@ -285,18 +331,6 @@ function App() {
         return
       }
       last.current = Date.now()
-      if (
-        e.key === '/' &&
-        !modal &&
-        search.current &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
-      ) {
-        e.preventDefault()
-        search.current.focus()
-      }
     }
     const root = panel.current?.closest('.bs-root')
     const events = ['pointerdown', 'keydown', 'wheel', 'input']
@@ -309,7 +343,7 @@ function App() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [data?.idle, modal, lock, plan])
+  }, [data?.idle, lock, plan])
   useEffect(() => {
     if (data) panel.current?.focus({ preventScroll: true })
   }, [!!data])
@@ -366,6 +400,31 @@ function App() {
       commit(alive, { ...next, masked: mask.hidden }, session.keys, stay ? '' : t('done'), stay),
     )
   }
+  function changeLayout(next) {
+    if (next === layout) return
+    save(withPreferences(data, { layout: next }), true)
+  }
+  function changeSort(next) {
+    if (next === sort) return
+    save(withPreferences(data, { sort: next }), true)
+  }
+  function saveOrder(nextItems) {
+    perform(async (alive) => {
+      await commit(alive, withPreferences(data, { items: nextItems }), session.keys, t('done'), true)
+      if (alive()) open()
+    })
+  }
+  function handleKeys(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return
+    if (e.key === '/' && search.current) {
+      e.preventDefault()
+      search.current.focus()
+    } else if (e.key.toLowerCase() === 'n') {
+      e.preventDefault()
+      open('add')
+    }
+  }
   function restore(choices, fields) {
     perform(async (alive) => {
       const { next, keys } = await prepareRestore({ plan, choices, fields, session, record })
@@ -397,11 +456,11 @@ function App() {
         await vault.unlock(record, current)
         if (!alive()) return
         const bytes = await vault.backup(data.items, password)
-        if (alive()) {
-          download(bytes)
-          open()
-          notice(t('exported'))
-        }
+        if (!alive()) return
+        download(bytes)
+        const next = markBackedUp(withPreferences({ ...data, masked: mask.hidden }, {}), Date.now())
+        await commit(alive, next, session.keys, t('exported'), true)
+        if (alive()) open()
       } else if (modal === 'change') {
         vault.passwordCheck(password, repeat)
         await vault.unlock(record, current)
@@ -435,18 +494,15 @@ function App() {
       </div>
     )
   if (!loaded) return <progress aria-label={t('busy')} />
-  const shown = data?.items
-    .filter(
-      (a) =>
-        (!filter || a.pinned) &&
-        `${a.issuer} ${a.account} ${a.note || ''}`.toLowerCase().includes(query.trim().toLowerCase()),
-    )
-    .sort(
-      (a, b) =>
-        Number(b.pinned) - Number(a.pinned) ||
-        `${a.issuer} ${a.account}`.localeCompare(`${b.issuer} ${b.account}`),
-    )
   const modalAction = { reset: 'erase', change: 'save', export: 'download', restore: 'inspectBackup' }
+  const groupHints = [
+    ...new Set([
+      ...groups.filter((group) => group.label).map((group) => group.label),
+      t('groupWork'),
+      t('groupPersonal'),
+      t('groupServers'),
+    ]),
+  ]
   return (
     <>
       {busy && !modal && <progress aria-label={t('busy')} />}
@@ -455,47 +511,66 @@ function App() {
           <Gate existing={!!record} submit={submit} open={open} busy={busy} error={!modal && error} />
         </div>
       ) : (
-        <div ref={panel} tabIndex={-1} className="bs-content">
-          <header className="bs-line">
+        <div ref={panel} tabIndex={-1} className="bs-content" onKeyDown={handleKeys}>
+          <header className="bs-line bs-topbar">
             <div className="bs-title">
-              <h1>{t('title')}</h1>
-              <small>
-                <Icon name="lock" size={13} />
-                {t('local')}
-              </small>
+              <BrandMark />
+              <div className="bs-titleCopy">
+                <h1>{t('title')}</h1>
+                <small>
+                  <Icon name="lock" size={13} />
+                  {t('local')}
+                </small>
+              </div>
             </div>
-            {!!data.items.length && (
+            <div className="bs-headerActions">
+              {!!data.items.length && (
+                <Tool
+                  name={mask.hidden ? 'hide' : 'eye'}
+                  label={t(mask.hidden ? 'show' : 'hide')}
+                  onClick={() => dispatchMask({ type: 'toggle' })}
+                />
+              )}
               <Tool
-                name={mask.hidden ? 'hide' : 'eye'}
-                label={t(mask.hidden ? 'show' : 'hide')}
-                onClick={() => dispatchMask({ type: 'toggle' })}
+                name="lock"
+                label={t('lock')}
+                onClick={() => lock(channel.current?.send('lock') === false ? 'localLockOnly' : '')}
               />
-            )}
-            <Tool
-              name="lock"
-              label={t('lock')}
-              onClick={() => lock(channel.current?.send('lock') === false ? 'localLockOnly' : '')}
-            />
-            <Tool name="settings" label={t('settings')} onClick={() => open('settings')} />
-            {!!data.items.length && (
-              <button className="bs-primary" onClick={() => open('add')}>
-                <Icon name="plus" />
-                {t('add')}
-              </button>
-            )}
+              <Tool name="settings" label={t('settings')} onClick={() => open('settings')} />
+              {!!data.items.length && (
+                <button
+                  type="button"
+                  className="bs-primary bs-addButton"
+                  onClick={() => open('add')}
+                  aria-label={t('add')}
+                  aria-keyshortcuts="N"
+                  title={`${t('add')} (N)`}
+                >
+                  <Icon name="plus" />
+                  <span>{t('add')}</span>
+                </button>
+              )}
+            </div>
           </header>
           {!modal && <Alert message={error} />}
           {data.items.length ? (
             <>
-              <div className="bs-line bs-searchbar">
+              <div className="bs-toolbar">
                 <div className="bs-search">
                   <Icon name="search" />
                   <input
                     ref={search}
                     aria-label={t('search')}
+                    aria-keyshortcuts="/"
                     placeholder={t('search')}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && query) {
+                        e.preventDefault()
+                        setQuery('')
+                      }
+                    }}
                   />
                   {query ? (
                     <Tool name="close" label={t('clear')} onClick={() => setQuery('')} />
@@ -503,21 +578,87 @@ function App() {
                     <kbd>/</kbd>
                   )}
                 </div>
-                <div className="bs-tabs">
-                  {['all', 'pinned'].map((key, i) => (
-                    <button key={key} aria-pressed={filter === !!i} onClick={() => setFilter(!!i)}>
-                      {t(key)} {data.items.filter((a) => !i || a.pinned).length}
+                <div className="bs-viewTools">
+                  <div className="bs-seg" role="group" aria-label={t('view')}>
+                    <button
+                      type="button"
+                      aria-pressed={layout === 'cards'}
+                      onClick={() => changeLayout('cards')}
+                    >
+                      <Icon name="grid" size={16} />
+                      {t('cards')}
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      aria-pressed={layout === 'compact'}
+                      onClick={() => changeLayout('compact')}
+                    >
+                      <Icon name="list" size={16} />
+                      {t('compact')}
+                    </button>
+                  </div>
+                  <label className="bs-sort">
+                    <span>{t('sort')}</span>
+                    <select value={sort} onChange={(e) => changeSort(e.target.value)}>
+                      <option value="name">{t('sortName')}</option>
+                      <option value="issuer">{t('sortIssuer')}</option>
+                      <option value="manual">{t('sortManual')}</option>
+                    </select>
+                  </label>
+                  {sort === 'manual' && (
+                    <button
+                      type="button"
+                      className="bs-orderButton"
+                      onClick={() => open('order')}
+                      disabled={data.items.length < 2}
+                    >
+                      <Icon name="sort" size={16} />
+                      {t('order')}
+                    </button>
+                  )}
                 </div>
+              </div>
+              <div className="bs-filters">
+                <div className="bs-tabs" role="group" aria-label={t('filter')}>
+                  <button type="button" aria-pressed={!filter} onClick={() => setFilter(false)}>
+                    {t('all')} {data.items.length}
+                  </button>
+                  <button type="button" aria-pressed={filter} onClick={() => setFilter(true)}>
+                    {t('pinned')} {data.items.filter((a) => a.pinned).length}
+                  </button>
+                </div>
+                {hasGroups && (
+                  <div className="bs-groups" role="group" aria-label={t('groupFilter')}>
+                    <button
+                      type="button"
+                      className="bs-chip"
+                      aria-pressed={activeGroup === '*'}
+                      onClick={() => setGroupFilter('*')}
+                    >
+                      {t('allGroups')}
+                    </button>
+                    {groups.map((group) => (
+                      <button
+                        type="button"
+                        className="bs-chip"
+                        key={group.key}
+                        aria-pressed={activeGroup === group.key}
+                        onClick={() => setGroupFilter(group.key)}
+                      >
+                        {group.label || t('ungrouped')} {group.count}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               {shown.length ? (
                 <>
-                  <div className="bs-grid">
+                  <div className={layout === 'compact' ? 'bs-compact-list' : 'bs-grid'}>
                     {shown.map((a) => (
                       <Card
                         key={a.id}
                         item={a}
+                        compact={layout === 'compact'}
                         mask={mask.hidden}
                         badge={labels.get(a.id)}
                         now={now}
@@ -560,6 +701,9 @@ function App() {
               </button>
             </div>
           )}
+          {!!data.items.length && (
+            <BackupBar data={data} locale={locale} onExport={() => open('export')} />
+          )}
         </div>
       )}
       {modal && (
@@ -568,7 +712,16 @@ function App() {
             <Settings data={data} save={(next) => save(next, true)} open={open} />
           )}
           {['edit', 'add'].includes(modal) && (
-            <Editor item={item} submit={upsert} report={report} remove={() => open('remove', item)} />
+            <Editor
+              item={item}
+              submit={upsert}
+              report={report}
+              remove={() => open('remove', item)}
+              groupHints={groupHints}
+            />
+          )}
+          {modal === 'order' && (
+            <OrderDialog items={data.items} onSave={saveOrder} cancel={() => open()} />
           )}
           {modal === 'nameReview' && (
             <NameReview

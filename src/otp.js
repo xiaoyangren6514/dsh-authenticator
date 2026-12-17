@@ -42,12 +42,12 @@ export function base32(input) {
   return { secret, bytes }
 }
 
-function label(value) {
+function label(value, max = 80, key = 'badName') {
   check(
     typeof value === 'string' &&
-      value.length <= 80 &&
+      value.length <= max &&
       !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value),
-    'badName',
+    key,
   )
   return value.trim()
 }
@@ -58,6 +58,12 @@ export function validate(item) {
   const issuer = label(item.issuer),
     account = label(item.account),
     note = item.note === undefined ? '' : label(item.note)
+  const group = item.group === undefined ? '' : label(item.group, GROUP_MAX, 'badGroup')
+  check(item.icon === undefined || item.icon === '' || ACCOUNT_ICONS.includes(item.icon), 'badParams')
+  check(
+    item.tone === undefined || (Number.isInteger(item.tone) && item.tone >= 0 && item.tone < TONE_COUNT),
+    'badParams',
+  )
   check(issuer || account, 'badName')
   check(
     ['SHA1', 'SHA256', 'SHA512'].includes(algorithm) &&
@@ -71,6 +77,9 @@ export function validate(item) {
   bytes.fill(0)
   const result = { issuer, account, secret, algorithm, digits, period, pinned: pinned === true }
   if (note) result.note = note
+  if (group) result.group = group
+  if (item.icon) result.icon = item.icon
+  if (item.tone !== undefined) result.tone = item.tone
   return result
 }
 
@@ -160,3 +169,4 @@ export async function totp(item, seconds) {
     bytes.fill(0)
   }
 }
+import { ACCOUNT_ICONS, GROUP_MAX, TONE_COUNT } from './catalog.js'

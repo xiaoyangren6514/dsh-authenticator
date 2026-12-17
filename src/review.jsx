@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { badges, previewRestore, sameNames } from './accounts.js'
-import { Passwords, useT } from './components.jsx'
+import { badges, canMove, manualOrder, moveAccount, previewRestore, sameNames } from './accounts.js'
+import { Icon, Passwords, useT } from './components.jsx'
 import { totp, secondsLeft } from './otp.js'
 
 export function Identity({ row, badge = row.note }) {
   const t = useT()
   return (
     <span>
-      <strong>{[row.issuer, row.account, badge].filter(Boolean).join(' · ')}</strong>
+      <strong>{[row.issuer, row.account, row.group, badge].filter(Boolean).join(' · ')}</strong>
       <small>
         {row.algorithm} · {row.digits} {t('digits')} · {row.period}s
         {row.pinned ? ` · ${t('pinned')}` : ''}
@@ -196,5 +196,55 @@ export function RestoreReview({ plan, locked, replace, submit, cancel }) {
         </button>
       </div>
     </form>
+  )
+}
+
+export function OrderDialog({ items, onSave, cancel }) {
+  const t = useT(),
+    [initial] = useState(() => manualOrder(items)),
+    [draft, setDraft] = useState(initial),
+    labels = useMemo(() => badges(draft), [draft])
+  const changed = draft.some((row, index) => row.id !== initial[index]?.id)
+  return (
+    <div className="bs-stack">
+      <p>{t('orderHelp')}</p>
+      <ol className="bs-orderList">
+        {draft.map((row) => (
+          <li key={row.id}>
+            <Identity row={row} badge={labels.get(row.id)} />
+            <span className="bs-orderActions">
+              <button
+                type="button"
+                className="bs-tool"
+                aria-label={`${t('moveUp')} ${row.issuer || row.account}`}
+                title={t('moveUp')}
+                disabled={!canMove(draft, row.id, -1)}
+                onClick={() => setDraft(moveAccount(draft, row.id, -1))}
+              >
+                <Icon name="up" />
+              </button>
+              <button
+                type="button"
+                className="bs-tool"
+                aria-label={`${t('moveDown')} ${row.issuer || row.account}`}
+                title={t('moveDown')}
+                disabled={!canMove(draft, row.id, 1)}
+                onClick={() => setDraft(moveAccount(draft, row.id, 1))}
+              >
+                <Icon name="down" />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="bs-line">
+        <button type="button" onClick={cancel}>
+          {t('cancel')}
+        </button>
+        <button type="button" className="bs-primary" disabled={!changed} onClick={() => onSave(draft)}>
+          {t('saveOrder')}
+        </button>
+      </div>
+    </div>
   )
 }

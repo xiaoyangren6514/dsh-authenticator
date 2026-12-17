@@ -1,10 +1,101 @@
 import { check, validate } from './otp.js'
 
 const normalized = (value) => value.normalize('NFKC').trim().toLowerCase()
+const normalizeGroup = (value = '') => String(value).normalize('NFKC').trim().toLowerCase()
 const nameKey = (a) =>
   JSON.stringify([normalized(a.issuer || a.account), normalized(a.issuer ? a.account : '')])
 const variant = (a) =>
-  JSON.stringify([a.issuer, a.account, a.algorithm, a.digits, a.period, a.note || '', a.pinned])
+  JSON.stringify([
+    a.issuer,
+    a.account,
+    a.algorithm,
+    a.digits,
+    a.period,
+    a.note || '',
+    a.pinned,
+    a.group || '',
+  ])
+export const groupKey = (row) => (row.group ? `g:${normalizeGroup(row.group)}` : 'none')
+
+export function groupOptions(items = [], locale = 'en') {
+  const named = new Map()
+  let ungrouped = 0
+  for (const row of items) {
+    if (!row.group) {
+      ungrouped++
+      continue
+    }
+    const key = groupKey(row)
+    const existing = named.get(key)
+    if (existing) existing.count++
+    else named.set(key, { key, label: row.group, count: 1 })
+  }
+  const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
+  const result = [...named.values()].sort((a, b) => collator.compare(a.label, b.label))
+  if (ungrouped) result.push({ key: 'none', label: '', count: ungrouped })
+  return result
+}
+
+export function visibleAccounts(
+  items = [],
+  { query = '', pinnedOnly = false, group = '*', sort = 'name', locale = 'en' } = {},
+) {
+  const needle = query.normalize('NFKC').trim().toLowerCase()
+  const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
+  const result = items.filter(
+    (row) =>
+      (!pinnedOnly || row.pinned) &&
+      (group === '*' || groupKey(row) === group) &&
+      `${row.issuer || ''} ${row.account} ${row.note || ''} ${row.group || ''}`
+        .normalize('NFKC')
+        .toLowerCase()
+        .includes(needle),
+  )
+  const byPin = (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+  if (sort === 'name') {
+    return result.sort(
+      (a, b) =>
+        byPin(a, b) ||
+        collator.compare(a.issuer || a.account, b.issuer || b.account) ||
+        collator.compare(a.account, b.account),
+    )
+  }
+  if (sort === 'issuer') {
+    return result.sort(
+      (a, b) =>
+        byPin(a, b) ||
+        collator.compare(a.issuer || '', b.issuer || '') ||
+        collator.compare(a.account, b.account),
+    )
+  }
+  return result.sort(byPin)
+}
+
+export function manualOrder(items) {
+  return items
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => Number(Boolean(b.row.pinned)) - Number(Boolean(a.row.pinned)) || a.index - b.index)
+    .map(({ row }) => row)
+}
+
+export function moveAccount(items, id, delta) {
+  if (delta !== -1 && delta !== 1) return items
+  const order = manualOrder(items)
+  const position = order.findIndex((row) => row.id === id)
+  const target = position + delta
+  if (position < 0 || target < 0 || target >= order.length) return items
+  if (Boolean(order[position].pinned) !== Boolean(order[target].pinned)) return items
+  const from = items.indexOf(order[position]),
+    to = items.indexOf(order[target])
+  if (from < 0 || to < 0) return items
+  const next = items.slice()
+  ;[next[from], next[to]] = [next[to], next[from]]
+  return next
+}
+
+export function canMove(items, id, delta) {
+  return moveAccount(items, id, delta) !== items
+}
 
 export function sameNames(items, candidate) {
   const name = nameKey(candidate)

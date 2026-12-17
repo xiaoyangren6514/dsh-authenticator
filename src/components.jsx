@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 
 import { createCopyFeedback } from './feedback.js'
 import { secondsLeft, totp } from './otp.js'
 import { passwordHint } from './vault.js'
+import { serviceMeta } from './catalog.js'
 
 export const Text = React.createContext(null)
 export const useT = () => useContext(Text)
@@ -25,6 +26,22 @@ const paths = {
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   arrow: 'm9 6 6 6-6 6',
   key: 'M13 11a5 5 0 1 0-2-2l-8 8v4h4v-3h3v-3h2zM16 7h.1',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  list: 'M4 6h16M4 12h16M4 18h16',
+  folder: 'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  up: 'm6 15 6-6 6 6',
+  down: 'm6 9 6 6 6-6',
+  code: 'm9 8-5 4 5 4m6-8 5 4-5 4',
+  cloud: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 .5 9z',
+  mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
+  chat: 'M4 5h16v11H9l-5 4z',
+  server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.1M8 17h.1',
+  database: 'M4 6c0-2 16-2 16 0s-16 2-16 0v12c0 2 16 2 16 0V6M4 12c0 2 16 2 16 0',
+  shield: 'M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z',
+  wallet: 'M3 6h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2zM3 8V6l14-2v2M16 12h5v4h-5z',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c4 4 4 14 0 18-4-4-4-14 0-18',
+  terminal: 'M4 4h16v16H4zM8 9l3 3-3 3M13 15h3',
+  sort: 'M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4',
 }
 export function Icon({ name, size = 18, filled = false }) {
   return (
@@ -102,6 +119,49 @@ export function Passwords({ label = 'password' }) {
     </>
   )
 }
+export function BrandMark({ size = 36 }) {
+  return (
+    <svg
+      className="bs-brandmark"
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      aria-hidden="true"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id="bs-mark-face" x1="7" y1="5" x2="32" y2="35" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#45bfeb" />
+          <stop offset="1" stopColor="#4158df" />
+        </linearGradient>
+      </defs>
+      <circle cx="20" cy="20" r="17" fill="url(#bs-mark-face)" />
+      <path
+        d="M20 10v3M30 20h-3M20 30v-3M10 20h3"
+        stroke="white"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        opacity=".8"
+      />
+      <path d="M20 20 26 12" stroke="white" strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx="20" cy="20" r="3.2" fill="white" />
+      <circle cx="20" cy="20" r="1.4" fill="#4158df" />
+    </svg>
+  )
+}
+export function Avatar({ item }) {
+  const meta = serviceMeta(item)
+  const name = item.issuer || item.account || '?'
+  return (
+    <span className={`bs-avatar bs-tone${meta.tone}`} aria-hidden="true">
+      {meta.icon ? (
+        <Icon name={meta.icon} size={21} />
+      ) : (
+        <span>{Array.from(name)[0].toUpperCase()}</span>
+      )}
+    </span>
+  )
+}
 export function Dial() {
   return (
     <svg className="bs-dial" viewBox="0 0 250 208" aria-hidden="true" fill="none">
@@ -146,9 +206,14 @@ export function Modal({ title, close, busy, children }) {
     t = useT()
   useEffect(() => {
     const dlg = ref.current
+    const previous = document.activeElement
     dlg.showModal()
     dlg.querySelector('input:not([type=file])')?.focus()
-    return () => dlg.close()
+    return () => {
+      if (dlg.open) dlg.close()
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
@@ -170,7 +235,7 @@ export function Modal({ title, close, busy, children }) {
     </dialog>
   )
 }
-export function Card({ item, badge, now, mask, onPin, onEdit, notice }) {
+export function Card({ item, badge, now, mask, onPin, onEdit, notice, compact = false }) {
   const t = useT(),
     [value, set] = useState(null),
     [copiedFrame, mark] = useState(null),
@@ -179,7 +244,9 @@ export function Card({ item, badge, now, mask, onPin, onEdit, notice }) {
     frame = Math.floor(now / period),
     left = secondsLeft(period, now)
   const name = issuer || account,
-    identity = [issuer, account, badge].filter(Boolean).join(' ')
+    group = item.group || '',
+    identity = [issuer, account, group, badge].filter(Boolean).join(' '),
+    meta = [issuer && account ? account : '', group, badge].filter(Boolean).join(' · ')
   useEffect(() => {
     let live = true
     totp(item, frame * period)
@@ -211,25 +278,36 @@ export function Card({ item, badge, now, mask, onPin, onEdit, notice }) {
     })
   }
   return (
-    <article className="bs-card">
-      <div className="bs-line">
-        <span className={'bs-avatar bs-color' + (name.codePointAt(0) % 4)}>
-          {Array.from(name)[0].toUpperCase()}
-        </span>
-        <div className="bs-id" title={identity}>
+    <article className={'bs-card' + (compact ? ' bs-card-compact' : '')}>
+      <div className="bs-card-head">
+        <Avatar item={item} />
+        <div className="bs-id" title={[issuer, account, group, badge].filter(Boolean).join(' · ')}>
           <strong>{name}</strong>
-          {issuer && account && <small>{account}</small>}
-          {badge && <small className="bs-badge">{badge}</small>}
+          {issuer && account && <small className="bs-account">{account}</small>}
+          {meta && <small className="bs-compact-meta">{meta}</small>}
+          {(group || badge) && (
+            <div className="bs-tags">
+              {group && (
+                <span className="bs-tag bs-groupTag">
+                  <Icon name="folder" size={13} />
+                  {group}
+                </span>
+              )}
+              {badge && <small className="bs-badge">{badge}</small>}
+            </div>
+          )}
         </div>
-        <Tool
-          name="pin"
-          active={pinned}
-          label={`${t(pinned ? 'unpin' : 'pin')} ${identity}`}
-          onClick={onPin}
-        />
-        <Tool name="edit" label={`${t('edit')} ${identity}`} onClick={onEdit} />
+        <div className="bs-card-tools">
+          <Tool
+            name="pin"
+            active={pinned}
+            label={`${t(pinned ? 'unpin' : 'pin')} ${identity}`}
+            onClick={onPin}
+          />
+          <Tool name="edit" label={`${t('edit')} ${identity}`} onClick={onEdit} />
+        </div>
       </div>
-      <div className="bs-line">
+      <div className="bs-card-code">
         {current?.failed ? (
           <small role="alert">{t('clockError')}</small>
         ) : (

@@ -1,6 +1,16 @@
 import { build } from 'esbuild'
 import { readFile, writeFile } from 'node:fs/promises'
 
+const worker = await build({
+  entryPoints: ['src/qr-worker.js'],
+  bundle: true,
+  write: false,
+  format: 'iife',
+  target: 'es2022',
+  platform: 'browser',
+  minify: true,
+  legalComments: 'none',
+})
 await build({
   entryPoints: ['src/main.jsx'],
   bundle: true,
@@ -10,6 +20,7 @@ await build({
   external: ['react'],
   loader: { '.css': 'text' },
   minify: true,
+  define: { __QR_WORKER_SOURCE__: JSON.stringify(worker.outputFiles[0].text) },
   banner: {
     js: `window.__ModuleLoader__.load({id:'dsh-totp',factory(require){const module={exports:{}};`,
   },

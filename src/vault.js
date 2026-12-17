@@ -1,4 +1,5 @@
 import { check, merge, Problem, validate } from './otp.js'
+import { LAYOUTS, SORTS } from './catalog.js'
 
 const encoder = new TextEncoder()
 const BACKUP = encoder.encode('BS01'),
@@ -118,7 +119,30 @@ export async function unlock(record, password) {
     Array.isArray(value?.items) && idleOptions.includes(value.idle) && typeof value.masked === 'boolean',
     'badFile',
   )
-  return { keys, data: { items: merge([], value.items), idle: value.idle, masked: value.masked } }
+  for (const key of ['layout', 'sort']) {
+    check(
+      value[key] === undefined || (key === 'layout' ? LAYOUTS : SORTS).includes(value[key]),
+      'badFile',
+    )
+  }
+  check(
+    value.lastBackupAt === undefined ||
+      (Number.isSafeInteger(value.lastBackupAt) &&
+        value.lastBackupAt >= 0 &&
+        value.lastBackupAt <= 8640000000000000),
+    'badFile',
+  )
+  check(
+    value.backupSignature === undefined ||
+      (typeof value.backupSignature === 'string' &&
+        (value.backupSignature === '' || /^[0-9a-f]{16}$/.test(value.backupSignature))),
+    'badFile',
+  )
+  const data = { items: merge([], value.items), idle: value.idle, masked: value.masked }
+  for (const key of ['layout', 'sort', 'lastBackupAt', 'backupSignature']) {
+    if (value[key] !== undefined) data[key] = value[key]
+  }
+  return { keys, data }
 }
 
 // Compare the revision and replace the single ciphertext in one read/write transaction.
