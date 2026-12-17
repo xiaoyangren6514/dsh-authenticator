@@ -30,6 +30,8 @@ and releases use [Semantic Versioning](https://semver.org/).
   identify the account, and write controls indicate when a save is in progress.
 - Discover cards use localized titles and include the brand and common Chinese
   search terms. The release check verifies relative links against the npm file list.
+- Pasting a QR screenshot works from any add-account tab, including clipboard
+  `files` and `items`, with a dedicated message for non-TOTP QR content.
 
 ### Changed
 

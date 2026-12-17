@@ -205,6 +205,10 @@ const pairs = {
   parse: ['解析并核对', 'Review account'],
   review: ['已识别，请核对账户资料和参数后保存。', 'Check the account and parameters before saving.'],
   drop: ['选择、拖入或粘贴二维码图片', 'Choose, drop or paste a QR image'],
+  pasteHint: [
+    '复制二维码截图后，在添加账户窗口内直接按 Ctrl/⌘+V 粘贴即可识别。',
+    'Copy a QR screenshot, then press Ctrl/⌘+V anywhere in this add-account dialog to scan it.',
+  ],
   imgHint: [
     'PNG、JPEG 或 WebP，最大 8 MB。图片仅在本地识别。',
     'PNG, JPEG or WebP up to 8 MB. Images are processed locally.',
@@ -218,6 +222,10 @@ const pairs = {
   unreadable: [
     '未识别到二维码，请使用清晰的完整图片。',
     'No QR code found. Try a clear image of the whole code.',
+  ],
+  qrNotTotp: [
+    '这张二维码不是标准的 TOTP 设置码（otpauth://totp/）。请确认复制的是目标服务的两步验证设置二维码；不支持 HOTP 或批量迁移码。',
+    'This QR code is not a standard TOTP setup code (otpauth://totp/). Make sure it is the service’s two-step verification setup QR code; HOTP and batch migration codes are unsupported.',
   ],
   badImage: ['请选择小于 8 MB 的 PNG、JPEG 或 WebP 图片。', 'Choose a PNG, JPEG or WebP under 8 MB.'],
   remove: ['删除账户', 'Delete account'],

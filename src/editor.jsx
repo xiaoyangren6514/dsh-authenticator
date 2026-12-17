@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createQrDecoder, readImagePixels } from './qr.js'
 import { defaults, parseURI, validate, check, Problem } from './otp.js'
 import { Icon, Secret, useT } from './components.jsx'
+import { clipboardImage } from './clipboard.js'
 
 const ICON_CHOICES = [
   ['code', 'iconCode'],
@@ -24,7 +25,7 @@ const TONE_CHOICES = [
   [5, 'tone6'],
 ]
 
-function Scanner({ accept, report }) {
+function Scanner({ accept, report, pastedFile, onPasted }) {
   const t = useT(),
     video = useRef(),
     decoder = useRef(null),
@@ -73,18 +74,11 @@ function Scanner({ accept, report }) {
     }
   }
   useEffect(() => {
-    if (camera) return
-    const paste = (e) => {
-      const file = e.clipboardData?.files[0]
-      if (file) {
-        e.preventDefault()
-        e.stopPropagation()
-        read(file)
-      }
-    }
-    document.addEventListener('paste', paste, true)
-    return () => document.removeEventListener('paste', paste, true)
-  })
+    if (!pastedFile) return
+    onPasted?.()
+    setCamera(false)
+    read(pastedFile)
+  }, [pastedFile])
   useEffect(() => {
     if (!camera) return
     let closed = false,
@@ -196,7 +190,8 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
     [parsed, setParsed] = useState(null)
   const [candidate, setCandidate] = useState(null),
     [draft, setDraft] = useState(null),
-    [uri, setUri] = useState('')
+    [uri, setUri] = useState(''),
+    [pastedFile, setPastedFile] = useState(null)
   const initial = item || draft || parsed || defaults
   const toneValue = initial.tone === undefined ? 'auto' : String(initial.tone)
   function switchTo(next) {
@@ -205,6 +200,21 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
     report('')
     setMode(next)
   }
+  useEffect(() => {
+    if (item) return
+    const paste = (e) => {
+      const file = clipboardImage(e.clipboardData)
+      if (!file) return
+      e.preventDefault()
+      e.stopPropagation()
+      report('')
+      setCandidate(null)
+      setMode('scan')
+      setPastedFile(file)
+    }
+    document.addEventListener('paste', paste, true)
+    return () => document.removeEventListener('paste', paste, true)
+  }, [item])
   function review(value) {
     setParsed(value)
     setDraft(null)
@@ -213,7 +223,7 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
     setMode('manual')
     report('')
   }
-  function accept(text) {
+  function accept(text, fromQr = false) {
     try {
       const value = parseURI(text)
       if (draft || parsed) {
@@ -221,7 +231,8 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
         report('')
       } else review(value)
     } catch (e) {
-      report(e instanceof Problem ? e.message : 'badURI')
+      const message = e instanceof Problem ? e.message : 'badURI'
+      report(fromQr && message === 'badURI' ? 'qrNotTotp' : message)
     }
   }
   function handle(e) {
@@ -248,13 +259,16 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
   return (
     <>
       {!item && (
-        <div className="bs-tabs">
-          {['manual', 'scan', 'link'].map((k) => (
-            <button key={k} aria-pressed={mode === k} onClick={() => switchTo(k)}>
-              {t(k)}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="bs-tabs">
+            {['manual', 'scan', 'link'].map((k) => (
+              <button key={k} aria-pressed={mode === k} onClick={() => switchTo(k)}>
+                {t(k)}
+              </button>
+            ))}
+          </div>
+          <small>{t('pasteHint')}</small>
+        </>
       )}
       {candidate ? (
         <>
@@ -270,7 +284,12 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
           </div>
         </>
       ) : mode === 'scan' ? (
-        <Scanner accept={accept} report={report} />
+        <Scanner
+          accept={(text) => accept(text, true)}
+          report={report}
+          pastedFile={pastedFile}
+          onPasted={() => setPastedFile(null)}
+        />
       ) : (
         <form
           key={mode}

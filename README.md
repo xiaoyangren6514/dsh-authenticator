@@ -48,7 +48,9 @@ localhost so Web Crypto, IndexedDB and clipboard APIs are available.
    predictable passphrase is safer) or restore a BlueSec backup. Enable automatic system
    time on the device because TOTP depends on the clock.
 2. In the target service's two-step verification settings, obtain a setup QR code or key.
-   Choose **Add account**, review the service, account and parameters, and save it.
+   Choose **Add account**. Select or drop an image in **QR code**, or paste a copied QR
+   screenshot with Ctrl/⌘+V on any tab in the add dialog. Review the service, account
+   and parameters, then save.
    Groups are optional. Notes are useful when two different keys share the same service and
    account name. The service icon can be detected locally or picked manually.
 3. New vaults show dots by default. Click the dots to copy the code without spaces.
