@@ -11,7 +11,7 @@ test('built client, manifest, patch and locale resources agree', async () => {
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
   const client = await text(pkg.exports['./client'])
-  assert.ok(client.startsWith(`window.__ModuleLoader__.load({id:'${pkg.name}'`))
+  assert.ok(client.startsWith(`window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)}`))
   assert.ok((await text(pkg.dsh.bundle.patch)).includes('name: ' + pkg.name))
   assert.doesNotMatch(client, /\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\(/)
   assert.doesNotMatch(client, /@deepseek-ai\/dsh-client-/)

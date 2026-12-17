@@ -1,9 +1,43 @@
 {
-  "name": "dsh-totp",
+  "name": "dsh-authenticator",
   "version": "0.2.0",
-  "private": true,
-  "description": "BlueSec local TOTP authenticator for DeepSeek Harness",
+  "description": "Privacy-first local TOTP / 2FA / MFA authenticator plugin for DeepSeek Harness (DSH), with encrypted vault, QR import, grouping, multiple views and encrypted backups.",
   "type": "module",
+  "license": "MIT",
+  "author": "fly <longquankey@126.com>",
+  "homepage": "https://github.com/xiaoyangren6514/dsh-authenticator#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiaoyangren6514/dsh-authenticator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xiaoyangren6514/dsh-authenticator/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "authenticator",
+    "totp",
+    "2fa",
+    "mfa",
+    "otp",
+    "two-factor-authentication",
+    "multi-factor-authentication",
+    "security",
+    "privacy",
+    "local-first",
+    "验证器",
+    "身份验证器",
+    "动态口令",
+    "双因素认证",
+    "多因素认证",
+    "二次验证"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "engines": {
     "dsh": "^0.3.0-rc.3",
     "node": ">=22"
@@ -23,7 +57,12 @@
     "locale/*.json",
     "icon.svg",
     "NOTICE.txt",
-    "README.md"
+    "LICENSE",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "docs"
   ],
   "dsh": {
     "bundle": {
@@ -41,7 +80,9 @@
   },
   "scripts": {
     "build": "node build.js && node --check client.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "check": "npm run build && npm test",
+    "prepublishOnly": "npm run check"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

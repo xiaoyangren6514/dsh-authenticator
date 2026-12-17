@@ -1,44 +1,148 @@
-# 蓝秒验证器 · BlueSec Authenticator 0.2.0
+# BlueSec Authenticator · `dsh-authenticator`
 
-DSH Web 侧栏中的本地 TOTP 验证器。支持中英文，沿用 DSH 明暗主题；验证器不联网，不向聊天、模型或 DSH Host 提交密钥、密码及验证码。加载 DSH 页面仍需连接到 Host。
+English | [简体中文](README.zh.md)
 
-0.2.0 在 0.1.0 的安全修复上完成了产品体验升级：分组与备注、本地服务图标与配色、卡片/紧凑视图、三种排序与自定义顺序、备份状态栏、Worker 二维码识别和键盘体验。
+BlueSec Authenticator is a privacy-first local **TOTP / MFA / 2FA authenticator** for
+[DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness). It opens as a
+sidebar panel, generates standard TOTP codes for compatible services, and keeps accounts
+encrypted in the current browser origin. It does not use a cloud service or expose seeds
+or codes to models.
 
-## 快速使用
+![Illustrative feature artwork: a blue watch and two protected account cards](docs/preview.svg)
 
-1. 打开侧栏的「蓝秒验证器」。首次使用时设置至少 12 个字符的独立长密码，或选择「从备份恢复」。请在 HTTPS 或 localhost、127.0.0.1 下使用。
-2. 在目标服务的两步验证设置中获取密钥。选择「添加账户」，手动输入 Base32、粘贴单账户 otpauth 链接，或通过摄像头、选择图片、拖放或粘贴截图读取二维码。核对服务、账号和高级参数后保存。可以填写最多 24 字符的分组与备注；图标默认按本地关键词识别，也可保存六套主题配色之一。所有图标都是随插件内置的几何图形，不加载网络图片或第三方品牌资源。
-3. 点击数字复制不带空格的验证码，回到目标服务完成绑定。数字旁的圆环显示剩余秒数，最后 5 秒变色。请开启设备自动校时。服务验证成功并保存恢复码后，再停用旧验证器。
-4. 搜索可匹配服务、账号、备注和分组。筛选区可同时按「全部/已置顶」与分组筛选；视图可在「卡片」与「紧凑」之间切换，排序可按名称、服务或「自定义顺序」。自定义顺序中置顶账户优先，通过「调整顺序」弹窗里的上移/下移按钮修改；该操作不需要拖拽，键盘和触屏均可使用。视图与排序随加密库保存。
-5. 键盘在内容区域且焦点不在输入框时，`/` 聚焦搜索，`N` 打开添加账户；搜索框中的 `Escape` 清空查询。弹窗关闭会把焦点还给触发控件，按钮有可读名称和按下状态。
-6. 点击锁立即锁定，并通过 BroadcastChannel 通知同一浏览器的其他标签页；不支持时退回同源 storage 事件。若通知发送失败，页面会提示同时锁定其他标签页。切出 DSH 面板即结束解锁；切到其他浏览器标签页按空闲时间锁定，默认 5 分钟，可在「安全与备份」中调整。
-7. 同名账户可填写不同备注并保留，卡片、排序弹窗和删除确认会显示稳定编号。也可选择「替换旧密钥」：显示候选验证码，须选择具体旧账户、在目标服务验证新码并勾选确认后才替换。编辑已有账户不会更换密钥。眼睛按钮立即遮挡数字，遮挡后仍可复制。
+*The image above is an original feature illustration, not a screenshot of a live session.*
 
-## 备份状态与恢复
+## Highlights
 
-- 页面底部的备份栏显示三种状态：尚无备份记录、上次导出后账户有变更、以及上次导出后无变更。账户内容（含顺序、置顶、分组、备注、图标和配色）与上次导出的内容指纹不一致时，会提示重新导出；本地随机 ID 不参与指纹比对。
-- 「上次导出后账户无变更」只表示界面生成并请求下载了该内容的备份且此后未修改账户内容，**不能证明浏览器或用户已成功把文件保存到磁盘**。请始终在下载完成后确认文件存在，并妥善保管加密备份。
-- 请在备份栏或「安全与备份」中导出 `.bluesec`。导出需验证当前密钥库密码，再设置与密钥库密码不同的备份密码。两种密码均无法找回。备份指纹、最近导出时间和视图/排序偏好随库加密存储；0.1.0 留下的库没有这些可选字段时使用默认值，不要求迁移或重新导入。
-- 恢复先验证备份并预览，不修改本地库。完全重复的账户自动跳过；同密钥的不同参数、名称、备注、分组或置顶状态列为冲突，必须逐组选择。仅图标/配色不同视为本地外观偏好并保留。不同密钥导致同名时确认后用编号区分。已解锁时按选择合并；锁屏时先预览、再设置新密码并确认替换，任何失败都不先删除旧密文。写入在带版本检查的 IndexedDB 事务中完成。
-- 恢复界面仍有独立的「清除本地密钥库」入口，输入 `DELETE` 并确认后永久删除，不验证旧密码。只有确实放弃旧库时才使用。
-- 本地库和备份采用 Web Crypto 的 AES-256-GCM 与 PBKDF2-HMAC-SHA256（600,000 次）、随机盐和随机 IV。IndexedDB 只保存加密封装与随机版本号。包名仍为 `dsh-totp`，IndexedDB 名仍为 `dsh-totp-v1`，DS01/BS01 格式兼容 0.1.0。
+| Capability | What it provides |
+|---|---|
+| Local vault | AES-256-GCM encrypted records in IndexedDB with PBKDF2-HMAC-SHA256 (600,000 iterations), random salt/IV and an idle auto-lock. |
+| Enroll accounts | QR camera scan, image picker, drag/drop/paste, `otpauth://totp/` link, or manual Base32 key. |
+| Fast daily use | Large grouped codes, one-click copy, per-account countdown rings and a colored warning in the last five seconds. |
+| Organization | Search across services, accounts, notes and groups; pinned filter; group filters; cards or compact view; sort by name, service or custom order. |
+| Identity | Automatic local geometric icons for common service types plus optional explicit icon and six theme-derived color palettes. No remote icons. |
+| Privacy | Instant code masking, clipboard feedback tied to the current period, manual cross-tab lock and same-origin tab synchronization. |
+| Backup | Password-protected `.bluesec` (BS01) backup and atomic preview/restore, including conflict selection and a last-export status indicator. |
+| Accessibility | Keyboard shortcuts (`/`, `N`, `Escape` in search), focus restoration for dialogs, visible labels and responsive controls in English and Chinese. |
 
-## 安全边界
+## Installation
 
-- 账户只保存在当前浏览器配置的同一站点（协议、主机和端口）。换浏览器、地址或设备不会同步。无痕会话结束、清理站点数据或浏览器回收存储都可能丢失数据。禁用或移除插件不会主动清库。
-- 加密保护静态数据；解锁时密码和密钥可能存在于浏览器内存，无法保证瞬时擦除。请只在可信设备、浏览器、DSH 主机和插件环境中使用。同源恶意脚本、受控设备、屏幕共享不在保护范围内。重要账户建议另备独立验证设备或硬件安全密钥。
-- 二维码识别由 jsQR 在 Blob Worker 中处理；浏览器禁用 Worker、SecurityPolicy 阻止 Blob Worker 或构造失败时，自动回退到同一页面的本地识别。单个异常帧仍可能因 Worker 失败而在主线程处理，处理完即释放，不上传图片。摄像头占用期间会显示停止按钮，切换隐藏页面或关闭扫码会释放轨道。
-- 支持 SHA1、SHA256、SHA512，6–8 位，5–300 秒，默认 SHA1 / 6 位 / 30 秒。密钥支持 16–512 个有效 Base32 字符。不支持 HOTP、专有批量迁移码、推送批准或云同步。
+Prepared for marketplace publication as **`dsh-authenticator` version `0.2.0`** for DSH
+`^0.3.0-rc.3` and Node.js 22 or newer.
 
-## 安装与开发
+- **DSH plugin market:** after the package is published, add the prepared HTTPS index URL
+  and install **dsh-authenticator** from **Plugins → Discover**. See
+  [`marketplace/README.md`](marketplace/README.md) and [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
+- **Release artifact:** install the tarball/zip from the GitHub release once available.
+- **Local development:** in DSH choose **Plugins → Add plugin** and select this project
+  directory. A linked directory install must remain on disk. Bundled `client.js` needs no
+  consumer-side build.
 
-当前版本 **0.2.0**，面向 DSH `^0.3.0-rc.3`。在「插件 → 添加插件」选择含包清单的本地目录；链接安装请保留项目目录。发行包已内置前端和 Worker 源码，安装无需构建。开发环境使用 Node.js 22+。
+Then open **蓝秒验证器 / BlueSec Authenticator** from the DSH sidebar. Use HTTPS or
+localhost so Web Crypto, IndexedDB and clipboard APIs are available.
+
+## Using the authenticator
+
+1. On first use, create a vault password of at least 12 characters or restore a BlueSec
+   backup. Enable automatic system time on the device because TOTP depends on the clock.
+2. In the target service's two-step verification settings, obtain a setup QR code or key.
+   Choose **Add account**, review the service, account and parameters, and save it.
+   Groups are optional. Notes are useful when two different keys share the same service and
+   account name. The service icon can be detected locally or picked manually.
+3. Click the grouped code to copy an unspaced code and enter it at the target service.
+   Mask codes immediately with the eye control; click the mask or code area to copy while
+   hidden. If the next time step is close, the interface warns before the code changes.
+4. Search or filter accounts and switch between card and compact views. Sorting offers
+   name, service and custom order. In custom order, pinned accounts stay first; use the
+   order dialog's move-up/move-down buttons to change positions without dragging.
+5. Keep an eye on the backup bar. It reports no backup yet, account changes since the last
+   export, or no account changes since the last export. A download request is not proof
+   that the browser saved the file; confirm the file yourself.
+6. Click the lock control to clear the unlocked session in this tab and signal other tabs
+   on the same browser origin. Switching away from the DSH panel locks the session; browser
+   tab switches follow the configured idle timeout (default 5 minutes).
+
+Keyboard shortcuts work when focus is within the plugin content and not inside an input or
+select: `/` focuses search, `N` opens the add-account dialog, and `Escape` inside search
+clears the query. Dialog focus is returned to the opening control when possible.
+
+## Encryption, backup and recovery
+
+- Accounts are stored only in this browser profile and origin (scheme, host and port).
+  Other DSH sessions on the same origin share that vault. There is no sync.
+- **Back up** from the status bar or **Security and backups**. Export requires the current
+  vault password, and the backup password must be at least 12 characters and different from
+  the vault password. Store the `.bluesec` file and its password separately. Neither
+  password can be recovered by DSH or this plugin.
+- The backup status fingerprint covers account contents (including order, pinning, group,
+  note, icon and palette) and ignores local random IDs. View and sort preferences are
+  stored with the encrypted vault but do not invalidate a backup. The status is not a disk
+  integrity check and cannot prove a download was saved.
+- **Restore** first decrypts, validates and previews the backup without touching the local
+  vault. Identical records are skipped. Different settings, names, notes, groups or pin
+  states for the same key are presented as conflicts and must be chosen explicitly.
+  Icon-only or palette-only differences keep the local appearance preference. Same-name
+  accounts with different keys are numbered and require confirmation. Unlocked restore
+  merges selected changes into the current vault; locked restore asks for a new local
+  password and confirms before atomically replacing the envelope.
+- A separate **Erase local vault** action permanently deletes accounts after typing
+  `DELETE`; it does not verify the old password. Use it only when intentionally abandoning
+  the vault.
+- Local vaults use DS01 envelopes, backups use BS01, both authenticated with AES-256-GCM.
+  The 2 MiB limit, format validation and revision-checked IndexedDB replacement remain in
+  place. Random local IDs and optional UI fields from older builds are handled without
+  requiring migration.
+
+## Security model
+
+Only ciphertext is stored at rest. Passwords and decrypted keys exist in page memory while
+unlocked and cannot be guaranteed to be erased instantly. Use DSH on a trusted browser,
+host and profile. Same-origin malicious scripts, compromised browsers/extensions, screen
+sharing and an untrusted DSH deployment are outside the protection boundary.
+
+The plugin performs no telemetry or network fetching. QR images and camera frames are
+processed locally. jsQR runs in a same-origin Blob Worker; if workers are unavailable,
+blocked by policy or fail, the decoder falls back to processing the retained pixels on the
+main thread and retires the worker. Camera tracks stop when scanning closes or the page is
+hidden. See [`SECURITY.md`](SECURITY.md) for coordinated vulnerability reporting.
+
+Supported algorithms are SHA1, SHA256 and SHA512 with 6–8 digits and integer periods from
+5 to 300 seconds (defaults: SHA1, 6 digits, 30 seconds). Base32 keys from 16 to 512 valid
+characters are accepted. HOTP, proprietary batch migration QR codes, push approval, SMS
+and cloud sync are not supported.
+
+## Compatibility and identity
+
+- Public package, repository and npm name: **`dsh-authenticator`**.
+- Installed DSH title: **BlueSec Authenticator** (English) / **蓝秒验证器** (Chinese).
+- Version: `0.2.0`; tested with DSH `0.3.0-rc.3`.
+- Earlier local builds used the unpublished package name `dsh-totp`. The IndexedDB name
+  remains `dsh-totp-v1`, encrypted formats remain DS01/BS01, and the runtime panel/locale
+  identifiers remain `dsh-totp` so existing vaults and panel selection survive the rename.
+- Do not rename those storage identifiers without a migration plan.
+
+## Develop and verify
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 npm test
-npm pack --dry-run
+npm audit --audit-level=moderate
+npm pack --dry-run --ignore-scripts
 ```
 
-当前有 73 项自动化测试。二维码识别使用 jsQR，许可见 `NOTICE.txt`；React 由 DSH 提供。Host 入口为空，不注册能读取密钥或验证码的工具。
+The current suite has **77 automated tests** covering TOTP vectors, encryption/backup
+formats, transaction conflicts, recovery, clipboard timing, keyboard/localization data,
+organization logic, Worker protocol/fallback and release metadata. Real Chromium checks
+cover the Blob Worker decoder and native IndexedDB metadata; see
+[`docs/acceptance.md`](docs/acceptance.md) for results and remaining manual checks.
+jsQR is bundled with its license in [`NOTICE.txt`](NOTICE.txt); React is provided by DSH.
+
+## Documentation and license
+
+- [Chinese README](README.zh.md)
+- [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+- [Publishing guide](docs/PUBLISHING.md) · [Marketplace listing copy](docs/marketplace-listing.md)
+- [Design](docs/design.md) · [Acceptance record](docs/acceptance.md)
+
+MIT © 2026 fly. See [`LICENSE`](LICENSE).

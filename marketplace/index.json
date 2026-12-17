@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "title": {
+    "en": "BlueSec",
+    "zh": "蓝秒"
+  },
+  "description": {
+    "en": "BlueSec Authenticator plugin index for DeepSeek Harness",
+    "zh": "蓝秒验证器 DeepSeek Harness 插件索引"
+  },
+  "metadata": {
+    "categories": {
+      "security-privacy": {
+        "title": {
+          "en": "Security & privacy",
+          "zh": "安全与隐私"
+        }
+      }
+    },
+    "labels": {
+      "mfa": {
+        "title": {
+          "en": "MFA / 2FA",
+          "zh": "MFA / 2FA"
+        }
+      },
+      "totp": {
+        "title": {
+          "en": "TOTP",
+          "zh": "TOTP"
+        }
+      },
+      "local-first": {
+        "title": {
+          "en": "Local-first",
+          "zh": "本地优先"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-authenticator",
+      "description": {
+        "en": "Privacy-first local MFA / 2FA authenticator for DSH. Generate standard TOTP codes, import accounts by QR, image, link or key, organize with groups and views, and protect secrets with an encrypted vault and backups.",
+        "zh": "DSH 的本地验证器，支持标准 TOTP 动态口令与 MFA / 2FA 场景。扫码、图片、链接或密钥添加账户，支持分组、卡片/紧凑视图、快速复制、自动锁定和加密备份恢复。"
+      },
+      "icon": "icon.svg",
+      "author": "fly",
+      "homepage": "https://github.com/xiaoyangren6514/dsh-authenticator#readme",
+      "repository": {
+        "url": "https://github.com/xiaoyangren6514/dsh-authenticator"
+      },
+      "metadata": {
+        "category": "security-privacy",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "authenticator",
+          "totp",
+          "2fa",
+          "mfa",
+          "otp",
+          "two-factor-authentication",
+          "multi-factor-authentication",
+          "security",
+          "privacy",
+          "local-first",
+          "验证器",
+          "身份验证器",
+          "动态口令",
+          "双因素认证",
+          "多因素认证",
+          "二次验证"
+        ],
+        "labels": ["mfa", "totp", "local-first"]
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1797483084,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.3.0-rc.3"
+          }
+        }
+      ]
+    }
+  ]
+}

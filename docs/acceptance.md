@@ -1,40 +1,66 @@
-# 蓝秒验证器 0.2.0 验收记录
+# 蓝秒验证器 0.2.0 发布准备与验收记录
 
-2026-12-17，DSH Web 0.3.0-rc.3，Node.js 24.24.0。全部测试使用公开向量或现场生成的合成数据，未读取用户账户或密钥。0.2.0 保留 0.1.0 的包名 `dsh-totp`、IndexedDB 名 `dsh-totp-v1` 与 DS01/BS01 格式；新增账户字段、视图/排序偏好与备份元数据均为可选扩展。
+2026-12-17，DSH Web 0.3.0-rc.3，Node.js 24.24.0。功能测试继续使用公开向量和合成数据，未读取用户账户或密钥。本次发布准备将包名从尚未公开发布的本地名 `dsh-totp` 改为 **`dsh-authenticator`**，版本保留为 **0.2.0**；加密库标识、面板/语言内部标识和文件格式保持兼容。
 
-## 产品体验升级
+## 正式发布标识
 
-| 范围 | 实现与验收 |
+| 项目 | 准备结果 |
 |---|---|
-| 统一品牌视觉 | BrandMark 与启动秒表、头像使用一致的秒表/蓝秒母题；顶栏、工具栏、卡片、分组筛选、备份状态栏统一为 DSH 主题令牌；中英文文案齐全。 |
-| 账户头像与服务图标 | 本地几何图标覆盖代码、云、邮箱、聊天、服务器、数据库、安全、钱包、网站、终端，按服务名/账号本地识别，不能识别回退首字符；可显式选择图标与六套主题配色。无 favicon 或远程图片请求。 |
-| 分组与备注 | 账户可选分组（最多 24 字符）、备注；搜索覆盖服务、账号、备注、分组；分组规范化后显示计数筛选；输入提供本地建议。 |
-| 自定义排序 | 按名称、按服务、自定义顺序。自定义顺序中置顶优先，调整顺序弹窗按页面实际顺序列出账户，提供上移/下移并禁用边界；不要求拖拽。 |
-| 卡片/紧凑视图 | 视图切换使用可读按钮与 `aria-pressed`；紧凑视图显示单行精简卡片，窄容器自动折成两行；视图与排序持久化在加密库。 |
-| 备份状态与提醒 | 页面底部显示尚无备份记录、有未备份变更或上次导出后无变更，附最近导出时间和导出入口。比对账户内容指纹忽略随机 ID；文案不把「已请求下载」说成「已确认保存」。 |
-| 二维码性能 | jsQR 检测在 Blob Worker 中执行；加载/运行失败、Worker 不支持和构造失败均有主线程回退；转移副本保留原像素；释放 Worker 和 URL。 |
-| 移动端/键盘 | 搜索 `/`、添加 `N`、搜索框 `Escape` 清空；移动端筛选/工具栏换行，44px 主要触控目标，弹窗字段和原生对话框焦点处理保留并补充关闭后焦点恢复。旧库没有这些偏好时默认卡片视图、按名称排序。 |
+| npm / GitHub 仓库 / 市场包名 | `dsh-authenticator`（npm 检查时无同名包；尚未实际发布） |
+| 版本 / 许可证 | `0.2.0` / MIT（`LICENSE`，2026 fly） |
+| 作者与链接 | `fly <longquankey@126.com>`，`github.com/xiaoyangren6514/dsh-authenticator`；署名惯例对照已发布的 `dsh-cleanup` |
+| 本地 Git remote | `origin = git@github.com:xiaoyangren6514/dsh-authenticator.git`（与 `dsh-cleanup` 的 SSH remote 形式一致） |
+| 显示名 | 安装 DSH 标题为蓝秒验证器 / BlueSec Authenticator；市场索引不覆盖 title，卡片沿用包名风格并显示本地化描述 |
+| DSH / Node 要求 | `^0.3.0-rc.3` / Node.js 22+ |
+| 搜索关键词 | `dsh`、`dsh-plugin`、`totp`、`2fa`、`mfa`、`authenticator`、`security`、`验证器`、`身份验证器`、`动态口令`、`双因素认证`、`多因素认证`、`二次验证` 等 19 项，同时写入 `package.json` 与原生索引 `metadata.keywords` |
+| 兼容标识 | IndexedDB 仍为 `dsh-totp-v1`；面板和语言空间仍为 `dsh-totp`；DS01/BS01 密文格式不变 |
 
-## 自动化验证
+## 本次补齐的发布资产
 
-- `npm test`：**73 项全部通过**。在 0.1.0 的 60 项安全/核心回归上增加 13 项：9 项体验逻辑与 4 项 Worker 识别运行时。覆盖可选分组/图标/配色校验、本地服务识别与回退、分组搜索筛选、自定义顺序边界与不可变性、旧数据默认偏好、备份内容指纹及新旧字段冲突、真实假 IndexedDB 偏好/元数据持久化与非法字段拒绝、Worker 请求匹配/释放/失败局部回退/构造失败回退。
-- `npm run build` 成功，客户端与 Host 入口语法通过，依赖审计无已知漏洞。构建后的客户端包含 Worker 来源且不残留未替换的 `__QR_WORKER_SOURCE__`。
-- 由当前源码和最终 Worker 构建配置生成的 Chromium 探针，在 DSH 的 HTTPS 本机安全上下文的隔离执行环境运行：无头创建 Blob Worker 成功，`usesWorker=true`；主线程与 Worker 分别识别同一合成 `otpauth://totp/` 二维码，均返回原始链接；`dispose()` 后 `usesWorker=false`。这验证了真实浏览器 Worker 路径，不等同于登录后的扫码/摄像头 UI 实测。
-- 真实 Chromium Web Crypto + IndexedDB 的合成库测试：保存带 `layout=compact`、`sort=manual`、账户 `group=Work`、`icon=cloud`、`tone=2` 和备份元数据的账户；用密码解锁后六项和 `backupStatus=current` 均保留；标记导出后状态为 `current`，改变账户后变为 `stale`；最后移除合成记录并确认库为空。测试前核对没有同名记录，未使用真实账户。
-- 0.1.0 已验证的安全能力保持：恢复替换原子性与错误密码保留、跨标签 `lock`/`changed` 原生 BroadcastChannel、复制换码/遮挡/弱密码/URI 兼容的回归测试继续通过。真实的备份写入迁移与跨标签消息在 0.1.0 验收中有 Chromium 证据，本版未修改对应事务与控制消息实现。
+- `package.json` 去掉 `private`，补齐 MIT、作者、主页、仓库、缺陷链接、19 个关键词、发布配置、文件白名单和 `prepublishOnly` 检查；`package-lock.json` 与 `cordis.patch.yml` 同步新包名。客户端模块 ID 由 `package.json` 名称构建。
+- 新增 `LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`、`.github/workflows/ci.yml`（Node 22/24 构建、测试与打包检查）。
+- 完善中英文 `locale` 描述，显式覆盖 MFA / 2FA / TOTP 搜索词，并声明本地化的单图详情文档。`docs/DETAIL.md`、`docs/DETAIL.zh.md` 均为单行单图结构。
+- 新增无文字、无脚本、无外部引用、无 `<text>`/`<image>`/`<foreignObject>` 的 640×300 原创功能插画 `docs/preview.svg`（5,796 字节），并用 Chromium 实际渲染检查后保存 1280×600 的 `docs/preview.png`（160,296 字节）供需要位图的目录使用；修正了验证码与状态环间距。它是功能示意，**不是**运行中插件的截图。
+- README 改为英文主文档并新增 `README.zh.md`；新增 `docs/PUBLISHING.md`、`docs/marketplace-listing.md`，包含市场短文与长文、主题标签、兼容边界和外部发布操作。
+- 新增 DSH 原生格式 1 市场索引 `marketplace/index.json` 与同目录 `icon.svg`（与包根图标逐字节相同）。索引声明 `security-privacy` 分类、`mfa`/`totp`/`local-first` 标签、中英描述、关键词及 npm 版本 0.2.0；其中 `publishTimestamp=1797483084` 为准备时间，正式托管前应替换为实际发布时间。
 
-## 插件加载
+## 自动化与规范校验
 
-对本地插件行重新启用返回 `application=applied`。实时检查 `main` 与 `sidebar.panellist` 的 `dsh-totp` 顶部项均为 `active`。安装目录的版本为 **0.2.0**，安装客户端与当前重建产物 SHA-256 一致（`2cb54c4717d9dc7cef55653c47edd03b7ab2e6f5808891bf99d262d100d10dcf`），产物为 361,173 字节。注册检查只确认构建已加载，不替代视觉点击验收。
+- **`npm test`：77 项全部通过**。在 0.2.0 的 73 项核心/安全/体验/Worker 用例上新增 4 项发布元数据测试：公共包身份与必要文件、双语描述和详情图规范、市场索引字段一致性、文档相对链接可达；仍含 RFC 6238 全部 18 个向量、旧库兼容、恢复、跨标签、排序分组和 Worker 回退。
+- `npm run build` 成功，Host 入口和客户端语法通过；`npm audit --audit-level=moderate` 未报告已知漏洞；`npm pack --dry-run --ignore-scripts` 通过，npm 发行包包含 `client.js`、新双语文档、LICENSE、SECURITY、详情插画（SVG/PNG）和 docs，未包含测试或开发依赖。
+- 使用当前安装的官方 `@deepseek-ai/dsh-plugin-market-index` 解析 `marketplace/index.json` 成功：解析出的名称 `dsh-authenticator`、版本 `0.2.0`、图标解析为 `https://xiaoyangren6514.github.io/dsh-authenticator/marketplace/icon.svg`、安装目标 `dsh-authenticator@0.2.0`；19 个关键词与 3 个标签被接受。
+- 构建后的客户端入口为 `window.__ModuleLoader__.load({id:"dsh-authenticator",...`，不再使用旧模块 ID；内部稳定面板标识未变。
 
-## 尚未完成的实机视觉/交互验收
+## DSH 本地重载验证
 
-隔离浏览器访问 DSH 地址仍进入设备配对页。未使用登录凭证、申请配对或读取用户会话，因此没有对已登录插件页面截图、点击或实测真实账户的剪贴板/摄像头权限。以下需要在无真实账户的已配对专用环境中验收：
+- 通过插件管理器移除旧的本地 `dsh-totp` 包（返回 `stage=remove application=applied`），再从项目目录安装新包（返回 `application=applied`、`bundle=dsh-authenticator`、`version=0.2.0`、`warnings=[]`）。
+- `profile/node_modules/dsh-authenticator` 链接到当前项目，旧 `dsh-totp` 包路径已移除；`package.json` 为 `0.2.0`、MIT、非 private。
+- 安装客户端与本次重建 `client.js` SHA-256 一致：`56563a4fe49085279053121bdfbd8c64412f6ad0bfe45dec5438a3ed019b7627`，大小 361,182 字节。
+- 实时客户端检查 `main` 与 `sidebar.panellist` 中稳定键 `dsh-totp` 仍为 `active`；Host 配置条目为 `include:dsh-authenticator`。这说明新包名已加载并维持原面板入口，不替代登录后视觉验收。
 
-1. 打开侧栏「蓝秒验证器」，检查浅/深主题、中英文、顶栏 BrandMark 与窗口宽度为 360/768/1280 的卡片、紧凑视图、筛选换行和弹窗滚动。
-2. 添加合成账户，手动选择分组、图标、配色，检查自动识别与显式选择；按分组/名称/服务/自定义顺序筛选和移动置顶边界，保存后刷新与锁定重开保持偏好。
-3. 在 `/`、`N`、`Escape`、Tab 和 Shift+Tab 下检查焦点顺序与关闭弹窗后的焦点返回；检查六套配色和色块的可读标签。
-4. 用真实文件输入/拖放/粘贴/摄像头读取合成二维码；检查授权拒绝、关闭摄像头、后台隐藏时指示元件熄灭以及 Worker 不可用时回退。实际监控摄像头需真实设备与浏览器授权。
-5. 导出合成备份，确认状态栏显示无变更；修改账户后检查有变更；取消或阻止下载以核验界面没有声称已核验磁盘。用 0.1.0 库与备份做升级/恢复后验证。
+## 已完成的浏览器及功能验证
 
-本次未完成独立第三方安全审计或公开发布；正式启用真实账户前保留原验证器和服务恢复码。
+- 功能升级部分已由真实 Chromium 验证：最终配置下的 Blob Worker `usesWorker=true`，主线程与 Worker 对同一合成 `otpauth://` 二维码均返回相同文本，释放后 `usesWorker=false`。
+- 真实 Chromium Web Crypto + IndexedDB 保存 `layout=compact`、`sort=manual`、`group=Work`、`icon=cloud`、`tone=2` 与备份元数据；解锁后全部保留，备份状态为 `current`；标记导出后修改账户变为 `stale`；测试记录已清理且未读取用户数据。
+- 0.1.0 的原生 Chromium 原子恢复与跨标签 `lock`/`changed` 证据继续适用；相关模块在本轮仅做包名与元数据发布调整，测试全部通过。官方索引验证不等同于真实市场页面提交或线上安装。
+
+## 需要维护者执行的外部发布步骤
+
+本轮没有 GitHub 推送、npm 发布、Pages 托管或第三方目录提交，也没有使用任何账号凭据。执行方式见 [`PUBLISHING.md`](PUBLISHING.md)，发布前必须完成：
+
+1. 确认 GitHub 仓库 `xiaoyangren6514/dsh-authenticator` 可访问，向已配置的 `origin` 推送 `main` 与 `v0.2.0` 标签，设置仓库描述和主题。
+2. 登录 npm 并从干净提交执行 `npm publish --access public`；`prepublishOnly` 会运行构建与 77 项测试。随后用 `npm view dsh-authenticator@0.2.0` 核对作者、关键词、许可证、仓库和 tarball。
+3. 发布 `marketplace/` 到 HTTPS 静态主机，将索引的 `publishTimestamp` 改为 npm 实际发布时间并重新运行官方解析器；在 DSH 的索引管理中加入 URL，用 `mfa`、`2fa`、`totp`、`验证器`、`动态口令` 搜索并从干净配置安装。
+4. 向外部插件目录提交仓库/npm 和 `docs/marketplace-listing.md` 文案。当前 `docs/preview.svg` 是原创示意插画；建议在已登录测试环境补拍真实截图并明确标注，不要冒称示意图为运行截图。
+5. 创建 GitHub Release，附上校验过的 `.tgz`、`.zip` 与 `SHA256SUMS.txt`。
+
+## 仍需已登录浏览器人工验收的项目
+
+隔离测试浏览器仍停留在 DSH 设备配对页，未申请配对或使用用户凭证。因此无法对真实已登录页面的视觉、摄像头、系统剪贴板与下载行为做最终人工验收。发布前请在测试环境检查：
+
+1. 安装页和详情页的中英文标题、描述、图标与 `preview.svg`（深浅主题、390px 宽度和无元数据诊断）。
+2. 首次建库、卡片/紧凑视图、分组筛选、自定义排序、图标/六色选择、`/`、`N`、`Escape` 与关闭弹窗后的焦点返回。
+3. 二维码图片/粘贴/拖放/摄像头、权限拒绝与释放、剪贴板拒绝、换码提示与遮挡。
+4. 备份导出后的状态变化、实际下载保存/取消、旧 0.1.0 库升级和备份恢复、跨标签手动锁定。
+
+本次未进行独立第三方安全审计。正式启用真实账户前保留原验证器与服务恢复码。

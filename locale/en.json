@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "BlueSec Authenticator",
-    "description": "Open BlueSec Authenticator in the sidebar to add TOTP accounts by QR code, setup key or otpauth link and copy codes. Accounts are encrypted in this browser for this site only. Keep an encrypted backup. Disabling hides the panel. Clearing site data deletes the vault."
+    "description": "Open BlueSec Authenticator from the DSH sidebar to generate standard TOTP codes for services that support MFA / 2FA. Add accounts by QR code, pasted image, otpauth link or setup key, then organize them with groups, notes, local service icons, cards or compact view, and custom order. Accounts are encrypted in this browser with auto-lock and encrypted backup/restore. Clearing site data removes the local vault.",
+    "detail": "docs/DETAIL.md"
   }
 }

@@ -1,6 +1,7 @@
 import { build } from 'esbuild'
 import { readFile, writeFile } from 'node:fs/promises'
 
+const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const worker = await build({
   entryPoints: ['src/qr-worker.js'],
   bundle: true,
@@ -22,7 +23,7 @@ await build({
   minify: true,
   define: { __QR_WORKER_SOURCE__: JSON.stringify(worker.outputFiles[0].text) },
   banner: {
-    js: `window.__ModuleLoader__.load({id:'dsh-totp',factory(require){const module={exports:{}};`,
+    js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory(require){const module={exports:{}};`,
   },
   footer: { js: 'return module.exports;}});' },
 })

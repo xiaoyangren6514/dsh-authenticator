@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <defs>
+    <linearGradient id="bsPreviewBg" x1="25" y1="12" x2="614" y2="292" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F2F9FF"/>
+      <stop offset="1" stop-color="#E9EDFF"/>
+    </linearGradient>
+    <linearGradient id="bsPreviewFace" x1="66" y1="80" x2="172" y2="222" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#45BFEB"/>
+      <stop offset="1" stop-color="#4158DF"/>
+    </linearGradient>
+    <linearGradient id="bsPreviewGlass" x1="282" y1="54" x2="574" y2="148" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F4F8FF"/>
+    </linearGradient>
+    <linearGradient id="bsPreviewCard" x1="282" y1="174" x2="586" y2="246" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EDF3FF"/>
+    </linearGradient>
+    <filter id="bsPreviewShadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7"/>
+      <feOffset dy="5"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.14"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="640" height="300" rx="24" fill="url(#bsPreviewBg)"/>
+  <circle cx="51" cy="25" r="95" stroke="#B5D9FF" stroke-width="1.5" opacity="0.55"/>
+  <circle cx="51" cy="25" r="72" stroke="#C5DCFF" stroke-width="1.5" opacity="0.5"/>
+  <circle cx="590" cy="286" r="112" stroke="#BFCBFF" stroke-width="1.5" opacity="0.55"/>
+  <circle cx="590" cy="286" r="84" stroke="#CBD4FF" stroke-width="1.5" opacity="0.5"/>
+
+  <g transform="translate(118 150)" filter="url(#bsPreviewShadow)">
+    <circle r="82" fill="#FFFFFF" opacity="0.8"/>
+    <circle r="68" fill="url(#bsPreviewFace)"/>
+    <g stroke="#FFFFFF" stroke-linecap="round" opacity="0.72">
+      <path d="M0-58V-53" stroke-width="2.4"/>
+      <path d="M29-50L26.5-46.7" stroke-width="2"/>
+      <path d="M50-29L46.7-26.5" stroke-width="2"/>
+      <path d="M58 0H53" stroke-width="2.4"/>
+      <path d="M50 29L46.7 26.5" stroke-width="2"/>
+      <path d="M29 50L26.5 46.7" stroke-width="2"/>
+      <path d="M0 58V53" stroke-width="2.4"/>
+      <path d="M-29 50L-26.5 46.7" stroke-width="2"/>
+      <path d="M-50 29L-46.7 26.5" stroke-width="2"/>
+      <path d="M-58 0H-53" stroke-width="2.4"/>
+      <path d="M-50-29L-46.7-26.5" stroke-width="2"/>
+      <path d="M-29-50L-26.5-46.7" stroke-width="2"/>
+    </g>
+    <path d="M0-43A43 43 0 1 0 37.25 21.5" stroke="#DDF4FF" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0-2L21-34" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="0" cy="0" r="9" fill="#FFFFFF"/>
+    <circle cx="0" cy="0" r="4" fill="#3451CE"/>
+  </g>
+
+  <path d="M185 118C201 103 210 92 231 92" stroke="#7EA7E8" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 7"/>
+  <path d="M184 198C205 209 224 210 246 207" stroke="#8CA4E1" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 7"/>
+
+  <g transform="translate(234 54)" filter="url(#bsPreviewShadow)">
+    <rect width="356" height="94" rx="18" fill="url(#bsPreviewGlass)" stroke="#CFDFFF" stroke-width="1.5"/>
+    <rect x="18" y="18" width="48" height="48" rx="14" fill="#E0F1FF"/>
+    <path d="M42 27L29 31.5V43C29 50 42 57 42 57C42 57 55 50 55 43V31.5L42 27Z" fill="#3F77E8"/>
+    <path d="M35 41.5L40 46.5L49 37" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="82" y="21" width="96" height="10" rx="5" fill="#203756"/>
+    <rect x="82" y="38" width="132" height="7" rx="3.5" fill="#96AAC9"/>
+    <rect x="82" y="55" width="52" height="17" rx="8.5" fill="#E6F0FF"/>
+    <rect x="90" y="61" width="36" height="5" rx="2.5" fill="#6887BC"/>
+    <g fill="#172F55">
+      <rect x="220" y="18" width="10" height="22" rx="3"/>
+      <rect x="234" y="18" width="10" height="22" rx="3"/>
+      <rect x="248" y="18" width="10" height="22" rx="3"/>
+      <rect x="274" y="18" width="10" height="22" rx="3"/>
+      <rect x="288" y="18" width="10" height="22" rx="3"/>
+      <rect x="302" y="18" width="10" height="22" rx="3"/>
+    </g>
+    <circle cx="332" cy="29" r="13" fill="#E2F7EE"/>
+    <path d="M325 29L330 34L339 24" stroke="#22996A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="220" y="53" width="80" height="7" rx="3.5" fill="#C2D4F3"/>
+    <rect x="220" y="66" width="62" height="7" rx="3.5" fill="#AABDDF"/>
+  </g>
+
+  <g transform="translate(270 174)" filter="url(#bsPreviewShadow)">
+    <rect width="320" height="72" rx="16" fill="url(#bsPreviewCard)" stroke="#D3DFFF" stroke-width="1.5"/>
+    <rect x="16" y="15" width="42" height="42" rx="12" fill="#FFF1DC"/>
+    <path d="M29 39.5C25 36.5 24 34 24 31.5C24 29 26 28 28 28C30 28 31.5 29.5 32 31C32.5 29.5 34 28 36 28C38 28 40 29 40 31.5C40 34 39 36.5 35 39.5" stroke="#C98218" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="74" y="19" width="78" height="9" rx="4.5" fill="#203756"/>
+    <rect x="74" y="36" width="108" height="6" rx="3" fill="#96AAC9"/>
+    <g fill="#172F55">
+      <rect x="196" y="24" width="9" height="21" rx="3"/>
+      <rect x="210" y="24" width="9" height="21" rx="3"/>
+      <rect x="224" y="24" width="9" height="21" rx="3"/>
+      <rect x="238" y="24" width="9" height="21" rx="3"/>
+      <rect x="252" y="24" width="9" height="21" rx="3"/>
+    </g>
+    <circle cx="285" cy="36" r="13" stroke="#D8E4F8" stroke-width="3"/>
+    <path d="M285 23A13 13 0 0 1 296.3 42.5" stroke="#4F97DE" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="285" cy="36" r="2.6" fill="#4F97DE"/>
+  </g>
+</svg>

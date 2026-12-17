@@ -40,6 +40,7 @@ import * as vault from './vault.js'
 import css from './style.css'
 
 const seconds = () => Math.floor(Date.now() / 1000)
+// Stable runtime panel and locale identifiers keep existing local panel state and vault discoverable.
 const feature = 'dsh-totp'
 export const inject = ['slots', 'locale']
 export function apply(ctx) {

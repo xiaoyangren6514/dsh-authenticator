@@ -1,0 +1,36 @@
+# Security policy
+
+BlueSec Authenticator handles authentication secrets. Please do not include real
+seeds, TOTP codes, vault passwords, backup files, browser profiles or exported
+storage records in a public issue, discussion, screenshot or test case.
+
+## Supported versions
+
+Only the latest published `0.2.x` release receives security fixes while the
+project is in early development.
+
+## Reporting a vulnerability
+
+Use GitHub's private vulnerability reporting for the
+[`dsh-authenticator` repository](https://github.com/xiaoyangren6514/dsh-authenticator/security/advisories/new).
+Include the affected version, DSH and browser versions, impact and minimal
+reproduction steps using **synthetic** vaults and keys. If private reporting is
+unavailable, open an issue asking for a private contact channel and do not post
+exploit details or user data publicly.
+
+Reports about same-origin malicious scripts, a compromised browser profile,
+host, extension or operating system are outside the local-vault protection
+model, but reports about bypassing the documented boundaries are welcome.
+
+## Scope and design boundaries
+
+- The vault is local to one browser origin and profile. There is no account
+  recovery, cloud sync, telemetry, remote icon fetch or agent tool for secrets.
+- AES-256-GCM and PBKDF2-HMAC-SHA256 protect stored envelopes. Passwords and
+  decrypted keys necessarily exist in page memory while the vault is unlocked.
+- A DSH plugin runs in the same browser origin as other web content allowed by
+  the host. Do not enter production secrets into an untrusted DSH deployment.
+- QR decoding runs locally. The Worker falls back to main-thread decoding when
+  blob workers are unavailable or fail.
+
+See [README.md](README.md#security-model) for user-facing guidance.
