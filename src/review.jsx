@@ -3,11 +3,15 @@ import { badges, canMove, manualOrder, moveAccount, previewRestore, sameNames } 
 import { Icon, Passwords, useT } from './components.jsx'
 import { totp, secondsLeft } from './otp.js'
 
-export function Identity({ row, badge = row.note }) {
+function identityLabel(row, badge = row.note) {
+  return [row.issuer, row.account, row.group, badge].filter(Boolean).join(' · ')
+}
+
+export function Identity({ row, badge }) {
   const t = useT()
   return (
     <span>
-      <strong>{[row.issuer, row.account, row.group, badge].filter(Boolean).join(' · ')}</strong>
+      <strong>{identityLabel(row, badge)}</strong>
       <small>
         {row.algorithm} · {row.digits} {t('digits')} · {row.period}s
         {row.pinned ? ` · ${t('pinned')}` : ''}
@@ -216,7 +220,7 @@ export function OrderDialog({ items, onSave, cancel }) {
               <button
                 type="button"
                 className="bs-tool"
-                aria-label={`${t('moveUp')} ${row.issuer || row.account}`}
+                aria-label={`${t('moveUp')} ${identityLabel(row, labels.get(row.id))}`}
                 title={t('moveUp')}
                 disabled={!canMove(draft, row.id, -1)}
                 onClick={() => setDraft(moveAccount(draft, row.id, -1))}
@@ -226,7 +230,7 @@ export function OrderDialog({ items, onSave, cancel }) {
               <button
                 type="button"
                 className="bs-tool"
-                aria-label={`${t('moveDown')} ${row.issuer || row.account}`}
+                aria-label={`${t('moveDown')} ${identityLabel(row, labels.get(row.id))}`}
                 title={t('moveDown')}
                 disabled={!canMove(draft, row.id, 1)}
                 onClick={() => setDraft(moveAccount(draft, row.id, 1))}

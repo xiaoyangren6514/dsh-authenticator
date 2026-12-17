@@ -1,7 +1,7 @@
 {
   "name": "dsh-authenticator",
   "version": "0.2.0",
-  "description": "Privacy-first local TOTP / 2FA / MFA authenticator plugin for DeepSeek Harness (DSH), with encrypted vault, QR import, grouping, multiple views and encrypted backups.",
+  "description": "Local TOTP authenticator for DeepSeek Harness (DSH). Generate 2FA/MFA codes with QR import, an encrypted vault, auto-lock and encrypted backups.",
   "type": "module",
   "license": "MIT",
   "author": "fly <longquankey@126.com>",
@@ -27,12 +27,24 @@
     "security",
     "privacy",
     "local-first",
+    "bluesec",
+    "otpauth",
+    "one-time-password",
+    "qr-code",
+    "蓝秒验证器",
     "验证器",
     "身份验证器",
     "动态口令",
     "双因素认证",
     "多因素认证",
-    "二次验证"
+    "二次验证",
+    "动态验证码",
+    "双因素验证",
+    "多因素验证",
+    "两步验证",
+    "一次性密码",
+    "二维码",
+    "安全令牌"
   ],
   "publishConfig": {
     "access": "public",
@@ -62,7 +74,10 @@
     "README.zh.md",
     "CHANGELOG.md",
     "SECURITY.md",
-    "docs"
+    "CONTRIBUTING.md",
+    "docs/DETAIL*.md",
+    "docs/preview.svg",
+    "docs/design.md"
   ],
   "dsh": {
     "bundle": {
@@ -82,6 +97,7 @@
     "build": "node build.js && node --check client.js",
     "test": "node --test tests/*.test.js",
     "check": "npm run build && npm test",
+    "check:market": "node scripts/check-market.js",
     "prepublishOnly": "npm run check"
   },
   "devDependencies": {

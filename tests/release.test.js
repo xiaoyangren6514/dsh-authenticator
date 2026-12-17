@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -34,6 +35,18 @@ test('release manifest identifies the public package and required files', async 
     'authenticator',
     '验证器',
     '动态口令',
+    'bluesec',
+    'otpauth',
+    'one-time-password',
+    'qr-code',
+    '蓝秒验证器',
+    '动态验证码',
+    '双因素验证',
+    '多因素验证',
+    '两步验证',
+    '一次性密码',
+    '二维码',
+    '安全令牌',
   ])
     assert.ok(pkg.keywords.includes(keyword), keyword)
   for (const entry of [
@@ -62,7 +75,7 @@ test('release manifest identifies the public package and required files', async 
     )
       assert.ok(pkg.files.includes(entry), `package files missing ${entry}`)
   }
-  assert.ok(pkg.files.includes('docs'))
+  assert.equal(new Set(pkg.keywords).size, pkg.keywords.length)
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.3')
   const patch = await read('cordis.patch.yml')
   assert.match(patch, new RegExp(`name: ${pkg.name}`))
@@ -119,6 +132,10 @@ test('marketplace index is consistent, searchable and ready for staging', async 
   assert.equal(index.plugins.length, 1)
   const plugin = index.plugins[0]
   assert.equal(plugin.name, pkg.name)
+  for (const lang of ['en', 'zh']) {
+    const { meta } = await json(`locale/${lang}.json`)
+    assert.equal(plugin.title[lang], meta.title)
+  }
   assert.equal(plugin.author, 'fly')
   assert.equal(plugin.repository.url, pkg.homepage.split('#')[0])
   assert.equal(plugin.homepage, pkg.homepage)
@@ -138,27 +155,62 @@ test('marketplace index is consistent, searchable and ready for staging', async 
   assert.equal(await read('marketplace/icon.svg'), await read('icon.svg'))
 })
 
-test('local documentation links resolve to packaged files', async () => {
+test('npm file list includes every runtime resource and every relative link in shipped Markdown', async () => {
+  const cli = process.env.npm_execpath
+  const args = ['pack', '--dry-run', '--ignore-scripts', '--json']
+  const [pack] = JSON.parse(
+    execFileSync(cli ? process.execPath : 'npm', cli ? [cli, ...args] : args, {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 30000,
+    }),
+  )
+  const packed = new Set(pack.files.map((file) => file.path))
+  const pkg = await json('package.json')
+  for (const target of Object.values(pkg.exports)) {
+    for (const lang of target.includes('*') ? ['zh', 'en'] : ['']) {
+      assert.ok(packed.has(target.slice(2).replace('*', lang)), `missing export ${target}`)
+    }
+  }
+  for (const lang of ['zh', 'en']) {
+    assert.ok(packed.has((await json(`locale/${lang}.json`)).meta.detail))
+  }
+  for (const file of ['LICENSE', 'NOTICE.txt', 'README.md', 'README.zh.md', 'SECURITY.md']) {
+    assert.ok(packed.has(file), file)
+  }
+  for (const file of packed) {
+    assert.doesNotMatch(file, /^(?:tests|src|node_modules|dist)\/|\.bluesec$/)
+    if (!file.endsWith('.md')) continue
+    for (const target of localLinks(file, await read(file))) {
+      assert.ok(packed.has(target), `${file} links to missing npm file ${target}`)
+    }
+  }
+})
+
+function* localLinks(file, markdown) {
+  for (const match of markdown.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const href = match[1]
+    if (/^(?:https?:|mailto:|#)/.test(href)) continue
+    const target = href.split('#')[0]
+    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target))
+    assert.ok(!resolved.startsWith('..'), `${file}: ${href}`)
+    yield resolved
+  }
+}
+
+test('repository documentation links resolve and security guidance is present', async () => {
   const files = [
     'README.md',
     'README.zh.md',
     'SECURITY.md',
     'CONTRIBUTING.md',
     'marketplace/README.md',
+    'docs/acceptance.md',
     'docs/PUBLISHING.md',
     'docs/marketplace-listing.md',
   ]
   for (const file of files) {
-    const markdown = await read(file)
-    for (const match of markdown.matchAll(/\]\(([^)\s]+)\)/g)) {
-      const href = match[1]
-      if (/^(?:https?:|mailto:|#)/.test(href)) continue
-      const target = href.split('#')[0]
-      if (!target) continue
-      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target))
-      assert.ok(!resolved.startsWith('..'), `${file}: ${href}`)
-      await exists(resolved)
-    }
+    for (const target of localLinks(file, await read(file))) await exists(target)
   }
   const security = await read('SECURITY.md')
   assert.match(security, /private vulnerability reporting/i)

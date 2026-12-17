@@ -1,8 +1,8 @@
 # Publishing BlueSec Authenticator 0.2.0
 
-This document separates repository preparation that is already complete from
-external actions that require the maintainer's GitHub/npm account. The project
-has not been pushed, published to npm, or submitted to an external directory.
+This guide covers the source release, npm package and optional Discover index.
+Keep the index offline until the exact npm version is available. See the
+[acceptance record](acceptance.md) for the checks completed on the candidate.
 
 ## Final identity
 
@@ -17,7 +17,7 @@ has not been pushed, published to npm, or submitted to an external directory.
 | Chinese title | 蓝秒验证器 |
 | English title | BlueSec Authenticator |
 | DSH compatibility | `^0.3.0-rc.3` |
-| marketplace keywords | `MFA`, `2FA`, `TOTP`, `OTP`, `authenticator`, `验证器`, `身份验证器`, `动态口令`, `双因素认证`, `多因素认证`, `二次验证` |
+| marketplace keywords | 31 entries shared by `package.json` and `marketplace/index.json`, including brand names and Chinese search phrases |
 | persistent storage identifiers | package-independent `dsh-totp-v1` IndexedDB, `dsh-totp` panel/locale id, DS01/BS01 envelopes |
 
 The package was renamed from the unpublished local name `dsh-totp` to
@@ -29,10 +29,10 @@ without a migration plan.
 ## Completed in the repository
 
 - [x] Public package metadata, license, author, repository links and npm
-  publish configuration; `private` removed.
+  publish configuration.
 - [x] Local Git `origin` configured to
-  `git@github.com:xiaoyangren6514/dsh-authenticator.git`; npm manifest follows
-  the `dsh-cleanup` convention with `git+https://…` repository metadata.
+   `git@github.com:xiaoyangren6514/dsh-authenticator.git` and corresponding
+   `git+https://…` repository metadata in the npm manifest.
 - [x] English primary README and Chinese README, changelog, security policy,
   contributing guide and GitHub Actions CI.
 - [x] Localized DSH plugin descriptions with MFA/2FA/TOTP keywords and
@@ -42,61 +42,69 @@ without a migration plan.
   matching marketplace icon.
 - [x] Native DSH market index staging artifact under `marketplace/` with
   declared category, labels and searchable keywords.
-- [x] Automated release metadata checks, official DSH index validation and
-  packed-file inspection (see [acceptance.md](acceptance.md)).
+- [x] Automated release metadata checks, validation of packed resources and
+  relative links, and a DSH Discover search check for 26 queries.
 
-## External actions requiring the maintainer
+## Release order
 
-These steps are intentionally **not** executed by the coding agent because they
-need the owner's GitHub/npm authentication or an explicit public-release
-approval. Run from the project root after reviewing the final diff.
+Complete the preflight and the browser checklist before tagging a release.
 
 1. Confirm the public GitHub repository is reachable at the configured
    `origin` (`git@github.com:xiaoyangren6514/dsh-authenticator.git`); if using a
    different owner/name, update the remote and the links in `package.json`,
    README files, SECURITY/CHANGELOG and `marketplace/index.json` first.
-2. Set repository description and topics:
-   `dsh`, `dsh-plugin`, `deepseek-harness`, `authenticator`, `totp`, `2fa`,
-   `mfa`, `security`, `privacy`, `local-first`.
-3. Push the reviewed `main` branch and create/push tag `v0.2.0`.
+2. Use the description and topics in [the listing](marketplace-listing.md).
+   Limit compatibility claims to standard TOTP enrollment. Enable private
+   vulnerability reporting in the repository security settings.
+3. Push the reviewed `main` branch, confirm it is the default, and create
+   and push tag `v0.2.0` at the reviewed commit.
 4. Sign in to npm (`npm login`, then `npm whoami`), publish with
    `npm publish --access public`. The `prepublishOnly` hook runs `npm run check`
-   (rebuild plus 77 automated tests). Never commit an npm token.
+   (rebuild and automated tests). Never commit an npm token.
 5. Verify `npm view dsh-authenticator@0.2.0` shows the correct description,
    keywords, license, repository and tarball. Test installing the published
    package from a clean DSH test profile.
-6. Enable GitHub Pages (or another static HTTPS host) for `/marketplace`.
-   Replace the staging `publishTimestamp` in `marketplace/index.json` with the
-   actual Unix publish time and validate the index again before sharing its URL.
+6. Read the actual `0.2.0` timestamp with `npm view dsh-authenticator time --json --registry=https://registry.npmjs.org/`.
+   Convert the registry's ISO time to Unix seconds using `Math.floor(Date.parse(iso) / 1000)`.
+   Replace the staging `publishTimestamp` in `marketplace/index.json` and rerun
+   `npm run check:market`. Commit the index update separately. Serve the index
+   and sibling icon over HTTPS at the [documented paths](../marketplace/README.md).
 7. Add the HTTPS index URL in **Plugins → Discover → Manage index sources…**.
    Verify searches `mfa`, `2fa`, `totp`, `验证器`, `动态口令` and install from
    the index on a clean profile.
 8. For external plugin directories, submit the repository/npm package and the
-   copy in [marketplace-listing.md](marketplace-listing.md). Prefer replacing or
-   supplementing the illustrative preview with real authenticated screenshots
-   after completing the manual UI checklist in [acceptance.md](acceptance.md).
+   copy in [marketplace-listing.md](marketplace-listing.md). Keep the single-image
+   DSH detail document. Use synthetic accounts for any additional screenshots.
 9. Create a GitHub release for tag `v0.2.0` and attach the verified
    `dist/dsh-authenticator-0.2.0.tgz`, `dist/dsh-authenticator-0.2.0.zip` and
    `dist/SHA256SUMS.txt`.
 
-GitHub Pages is optional; any static host serving `marketplace/index.json` and
-its sibling `icon.svg` over HTTPS without redirects works. DSH's built-in
-Discover tab requires the optional **Custom plugin indexes** bundle and does
-not ship an official directory itself. Other directories such as the one shown
-in the project discussion choose their own metadata and screenshot formats, so
-use the prepared listing copy and repository assets there without assuming
-automatic ingestion.
+Discover requires the optional **Custom plugin indexes** bundle and a configured
+source. An npm publication alone does not configure a source for DSH users.
 
 ## Release preflight
+
+Run from a clean checkout. `check:market` uses `DSH_INSTALL_DIR` from a DSH
+shell or the absolute directory of the installed `@deepseek-ai/dsh` CLI package.
+It uses the search module shipped with DSH `0.3.0-rc.3`. Recheck its location
+when upgrading DSH. No account or profile changes are required for this check.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
+npm run check:market
 npm audit --audit-level=moderate
 npm pack --dry-run --ignore-scripts
 git status --short
-git tag -s v0.2.0 -m "BlueSec Authenticator 0.2.0"   # optional signed tag
 ```
 
-Do not tag or publish from a dirty working tree. After npm publication, move tag
-`v0.2.0` only if the npm artifact and Git commit hash match.
+Build the release assets at the tagged commit. Verify that the local tarball's
+SHA-1 matches `npm view dsh-authenticator@0.2.0 dist.shasum` before attaching it.
+
+```sh
+mkdir -p dist
+npm pack --ignore-scripts --pack-destination dist
+git archive --format=zip --prefix=dsh-authenticator/ -o dist/dsh-authenticator-0.2.0.zip v0.2.0
+sha256sum dist/dsh-authenticator-0.2.0.tgz dist/dsh-authenticator-0.2.0.zip > dist/SHA256SUMS.txt
+sha256sum -c dist/SHA256SUMS.txt
+```

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { defaults, parseURI, Problem, validate } from '../src/otp.js'
-import { backup, passwordCheck, passwordHint, readCandidates, recover, unlock } from '../src/vault.js'
+import { backup, decodeLocal, passwordCheck, passwordHint, readCandidates, recover } from '../src/vault.js'
 
 const item = { ...defaults, account: 'alice+otp@example.com', secret: 'GEZDGNBVGY3TQOJQ' }
 const password = '蓝色 山谷 7 | autumn'
@@ -49,15 +49,15 @@ test('optional notes use label constraints and leave legacy account shapes uncha
 
 test('new passwords count trimmed Unicode code points and reject unpaired surrogates', async () => {
   for (const weak of [
-    '🔑'.repeat(6),
-    ` ${'🔑'.repeat(11)} `,
+    '🔑'.repeat(2),
+    ` ${'🔑'.repeat(5)} `,
     password + '\ud800',
     '\udc00' + password,
   ]) {
     assert.throws(() => passwordCheck(weak, weak), problem('weak'))
     await assert.rejects(backup([item], weak), problem('weak'))
   }
-  const valid = '🔑'.repeat(12)
+  const valid = '🔑'.repeat(6)
   passwordCheck(valid, valid)
   assert.throws(() => passwordCheck(valid, valid + ' '), problem('mismatch'))
 })
@@ -76,6 +76,7 @@ test('simple repeats and sequences trigger advisory hints without blocking creat
   assert.equal(passwordHint(password), false)
   assert.equal(passwordHint(''), false)
   assert.equal(passwordHint('a'), false)
+  assert.equal(passwordHint('123456'), true)
   assert.equal(passwordHint('abc123abc123'.slice(0, 11)), false)
 })
 
@@ -93,7 +94,8 @@ function legacyEnvelope(magic, value, oldPassword) {
 test('legacy DS01 and BS01 decryption still accepts passwords outside the new policy', async () => {
   const oldPassword = '🔑'.repeat(6)
   const bytes = legacyEnvelope('DS01', { items: [item], idle: 5, masked: false }, oldPassword)
-  const { data } = await unlock({ bytes }, oldPassword)
+  const { data } = await decodeLocal({ bytes }, oldPassword)
+  assert.equal(data.masked, false)
   assert.equal(data.items[0].secret, item.secret)
   const malformed = password + '\ud800'
   const file = legacyEnvelope('BS01', [item], malformed)

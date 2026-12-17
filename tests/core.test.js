@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from 'node:
 import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import { Problem, base32, merge, parseURI, secondsLeft, totp, validate } from '../src/otp.js'
-import { MAX, backup, derive, erase, load, passwordCheck, recover, save, unlock } from '../src/vault.js'
+import { MAX, backup, decodeLocal, derive, erase, load, passwordCheck, recover, save, unlock } from '../src/vault.js'
 
 // RFC 6238, Appendix B. Base32 encodings of the 20-, 32- and 64-byte ASCII seeds.
 const ten = 'GEZDGNBVGY3TQOJQ'
@@ -187,9 +187,9 @@ test('merge keeps existing accounts and the first valid copy of each canonical s
 })
 
 test('password checks enforce trimmed minimum, total maximum and exact confirmation', async () => {
-  passwordCheck('a'.repeat(12), 'a'.repeat(12))
+  passwordCheck('a'.repeat(6), 'a'.repeat(6))
   passwordCheck('a'.repeat(256), 'a'.repeat(256))
-  for (const weak of [' 12345678901 ', 'a'.repeat(257)]) {
+  for (const weak of [' 12345 ', 'a'.repeat(257)]) {
     assert.throws(() => passwordCheck(weak, weak), problem('weak'))
   }
   assert.throws(() => passwordCheck(password, password + ' '), problem('mismatch'))
@@ -249,7 +249,7 @@ test('BS01 authenticates salt, nonce, tag, ciphertext and envelope type', async 
   await assert.rejects(recover(bytes, password + '!'), problem('decrypt'))
   await assert.rejects(recover(bytes.slice(0, -1), password), problem('decrypt'))
   await assert.rejects(recover(referenceBackup([item], 'DS01'), password), problem('decrypt'))
-  await assert.rejects(unlock({ bytes }, password), problem('badFile'))
+  await assert.rejects(decodeLocal({ bytes }, password), problem('badFile'))
 })
 
 test('recovery rejects invalid containers and validates every authenticated account', async () => {
@@ -325,8 +325,9 @@ test('IndexedDB stores one encrypted DS01 record and reopens it with the passwor
   assert.notEqual(updated.revision, record.revision)
   assert.notDeepEqual(updated.bytes.slice(20, 32), record.bytes.slice(20, 32))
   assert.equal((await unlock(await load(), password)).data.masked, false)
+  await assert.rejects(unlock(record, password), problem('stale'))
   record.bytes[32] ^= 1
-  await assert.rejects(unlock(record, password), problem('decrypt'))
+  await assert.rejects(decodeLocal(record, password), problem('decrypt'))
 })
 
 test('only one tab can create or update each revision, stale tabs cannot erase or resurrect it', async (t) => {

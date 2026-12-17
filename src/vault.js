@@ -6,13 +6,16 @@ const BACKUP = encoder.encode('BS01'),
   LOCAL = encoder.encode('DS01')
 export const MAX = 2 * 1024 * 1024
 export const idleOptions = [1, 5, 15, 30]
-export const empty = { items: [], idle: 5, masked: false }
+export const empty = { items: [], idle: 5, masked: true }
+export const MIN_PASSWORD = 6
 const random = (length) => crypto.getRandomValues(new Uint8Array(length))
 
 export function passwordCheck(password, repeat) {
   // Keep the input's UTF-16 upper bound. TextEncoder would replace lone surrogates with U+FFFD.
   check(
-    password.length <= 256 && !/[\uD800-\uDFFF]/u.test(password) && [...password.trim()].length >= 12,
+    password.length <= 256 &&
+      !/[\uD800-\uDFFF]/u.test(password) &&
+      [...password.trim()].length >= MIN_PASSWORD,
     'weak',
   )
   check(password === repeat, 'mismatch')
@@ -20,7 +23,9 @@ export function passwordCheck(password, repeat) {
 
 export function passwordHint(password) {
   const value = password.trim().toLowerCase()
-  if (value.length > 256 || [...value].length < 12) return false
+  const length = [...value].length
+  if (value.length > 256 || length < MIN_PASSWORD) return false
+  if (length < 10) return true
   if (/^(.+)\1+$/u.test(value)) return true
   const reverse = [...value].reverse().join('')
   return ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm'].some((row) => {
@@ -113,7 +118,8 @@ export async function readCandidates(bytes, password) {
 export async function recover(bytes, password) {
   return merge([], await readBackup(bytes, password))
 }
-export async function unlock(record, password) {
+// Envelope codec for format validation. Interactive operations must use unlock().
+export async function decodeLocal(record, password) {
   const { keys, value } = await unseal(record.bytes, password, LOCAL)
   check(
     Array.isArray(value?.items) && idleOptions.includes(value.idle) && typeof value.masked === 'boolean',
@@ -184,6 +190,40 @@ function transact(write, expected, next) {
   })
 }
 export const load = () => transact(false)
+
+// A tab may miss a notification while suspended, or a writer may close its
+// channel before the transaction finishes. Only IndexedDB owns the live version.
+export async function requireCurrent(expected) {
+  const latest = await load()
+  check(
+    expected == null
+      ? latest == null
+      : typeof expected.revision === 'string' && latest?.revision === expected.revision,
+    'stale',
+  )
+  return latest
+}
+
+export async function unlock(expected, password) {
+  const current = await requireCurrent(expected)
+  check(current, 'stale')
+  const session = await decodeLocal(current, password)
+  // PBKDF2 and decryption yield to other tabs. Never open a superseded session.
+  await requireCurrent(current)
+  return session
+}
+
+export async function exportBackup(expected, { current, password, repeat }, alive, download) {
+  passwordCheck(password, repeat)
+  check(current !== password, 'differentPassword')
+  const { data } = await unlock(expected, current)
+  if (!alive()) return
+  const bytes = await backup(data.items, password)
+  // The later write of the backup timestamp cannot undo an obsolete download.
+  await requireCurrent(expected)
+  if (alive()) download(bytes)
+}
+
 export async function save(record, data, keys) {
   const bytes = await seal(data, keys, LOCAL)
   return transact(true, record?.revision, { revision: crypto.randomUUID(), bytes })

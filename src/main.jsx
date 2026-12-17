@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -31,11 +32,12 @@ import {
   visibleAccounts,
 } from './accounts.js'
 import { prepareRestore } from './recovery.js'
-import { connectTabs, maskState } from './privacy.js'
+import { connectTabs, maskState, notifyChanged, watchVisibility } from './privacy.js'
 import { Identity, NameReview, RestoreReview, OrderDialog } from './review.jsx'
 import { preferencesOf, withPreferences } from './preferences.js'
 import { markBackedUp } from './inventory.js'
 import { BackupBar } from './BackupBar.jsx'
+import { createSessionStore } from './session.js'
 import * as vault from './vault.js'
 import css from './style.css'
 
@@ -45,6 +47,15 @@ const feature = 'dsh-totp'
 export const inject = ['slots', 'locale']
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(feature, messages))
+  const sessions = createSessionStore()
+  ctx.effect(() => {
+    const clear = () => sessions.clear()
+    window.addEventListener('pagehide', clear)
+    return () => {
+      window.removeEventListener('pagehide', clear)
+      sessions.clear()
+    }
+  })
   const t = ctx.locale.bind(feature)
   function Panel({ usePanelInfo }) {
     const active = usePanelInfo((info) => info.activePanelId === feature)
@@ -57,7 +68,7 @@ export function apply(ctx) {
       <Text.Provider value={t}>
         <section className="bs-root" lang={locale.active}>
           <style>{css}</style>
-          <App locale={locale.active} />
+          <App locale={locale.active} sessions={sessions} />
         </section>
       </Text.Provider>
     )
@@ -211,7 +222,7 @@ function Settings({ data, save, open }) {
   )
 }
 
-function App({ locale }) {
+function App({ locale, sessions }) {
   const t = useT(),
     [loaded, setLoaded] = useState(false),
     [fatal, setFatal] = useState(''),
@@ -280,8 +291,9 @@ function App({ locale }) {
     setItem(token)
     report('')
   }
-  const lock = useCallback(async (message = '') => {
+  const showGate = useCallback(async (message = '') => {
     const id = ++epoch.current
+    channel.current?.acknowledgeLock()
     clearTimeout(timeout.current)
     working.current = false
     setBusy(false)
@@ -297,25 +309,81 @@ function App({ locale }) {
       check(window.isSecureContext && window.crypto?.subtle && window.indexedDB, 'insecure')
       const latest = await vault.load()
       if (epoch.current === id) {
-        setRecord(latest)
+        setRecord(latest && { revision: latest.revision })
         setLoaded(true)
       }
     } catch (e) {
       if (epoch.current === id) setFatal(e instanceof Problem ? e.message : 'storage')
     }
   }, [])
+  const lock = useCallback(async (message = '') => {
+    sessions.clear()
+    await showGate(message)
+  }, [sessions, showGate])
+  const resume = useCallback(async () => {
+    const id = ++epoch.current
+    const cached = sessions.get()
+    if (!cached) {
+      await showGate('')
+      return
+    }
+    channel.current?.acknowledgeLock()
+    clearTimeout(timeout.current)
+    working.current = false
+    setBusy(false)
+    setToast('')
+    setFatal('')
+    report('')
+    open()
+    resetFilter()
+    try {
+      check(window.isSecureContext && window.crypto?.subtle && window.indexedDB, 'insecure')
+      await vault.requireCurrent({ revision: cached.revision })
+      check(cached.lock === channel.current?.marker(), 'remoteLock')
+      const current = sessions.get()
+      if (!current) {
+        if (epoch.current === id) await showGate('')
+        return
+      }
+      if (current !== cached) throw new Problem('stale')
+      if (epoch.current !== id) return
+      last.current = cached.touched
+      setRecord({ revision: cached.revision })
+      setSession({ keys: cached.keys, data: cached.data })
+      dispatchMask({ type: 'init', hidden: cached.data.masked })
+      setNow(seconds())
+      setLoaded(true)
+    } catch (e) {
+      if (epoch.current !== id) return
+      sessions.clear()
+      await showGate(e instanceof Problem ? e.message : 'storage')
+    }
+  }, [sessions, showGate])
   useEffect(() => {
-    lock()
     channel.current = connectTabs(window, (kind) => lock(kind === 'lock' ? 'remoteLock' : 'stale'))
     const hide = () => lock()
     window.addEventListener('pagehide', hide)
+    resume()
     return () => {
       epoch.current++
       channel.current?.close()
       clearTimeout(timeout.current)
       window.removeEventListener('pagehide', hide)
     }
-  }, [lock])
+  }, [lock, resume])
+  useLayoutEffect(() => {
+    if (!loaded) return
+    const root = panel.current.closest('.bs-root')
+    return watchVisibility(
+      document,
+      root,
+      async () => {
+        await vault.requireCurrent(record)
+        check(!channel.current?.missedLock(), 'remoteLock')
+      },
+      (error) => lock(error instanceof Problem ? error.message : 'storage'),
+    )
+  }, [loaded, record, lock])
   useEffect(() => {
     if (!data && !plan) return
     const expired = () =>
@@ -332,6 +400,7 @@ function App({ locale }) {
         return
       }
       last.current = Date.now()
+      sessions.touch()
     }
     const root = panel.current?.closest('.bs-root')
     const events = ['pointerdown', 'keydown', 'wheel', 'input']
@@ -344,7 +413,7 @@ function App({ locale }) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [data?.idle, lock, plan])
+  }, [data?.idle, lock, plan, sessions])
   useEffect(() => {
     if (data) panel.current?.focus({ preventScroll: true })
   }, [!!data])
@@ -362,11 +431,12 @@ function App({ locale }) {
     setBusy(true)
     report('')
     try {
+      check(!channel.current?.missedLock(), 'remoteLock')
       await fn(alive)
     } catch (e) {
       if (!alive()) return
       const message = e instanceof Problem ? e.message : 'fail'
-      if (message === 'stale') lock(message)
+      if (['stale', 'storage', 'remoteLock'].includes(message)) lock(message)
       else report(message)
     } finally {
       if (alive()) {
@@ -375,10 +445,11 @@ function App({ locale }) {
       }
     }
   }
-  function enter(keys, data) {
+  function enter(keys, data, revision) {
     last.current = Date.now()
     setNow(seconds())
     setSession({ keys, data })
+    sessions.remember({ keys, data, revision, lock: channel.current?.marker() })
     dispatchMask({ type: 'init', hidden: data.masked })
     open()
     resetFilter()
@@ -386,12 +457,13 @@ function App({ locale }) {
   async function commit(alive, next, keys, message, stay = false) {
     if (!alive()) return
     const saved = await vault.save(record, next, keys)
-    channel.current?.send('changed')
+    notifyChanged(window, channel.current)
     if (!alive()) return
-    setRecord(saved)
-    if (!session) enter(keys, next)
+    setRecord({ revision: saved.revision })
+    if (!session) enter(keys, next, saved.revision)
     else {
       setSession({ keys, data: next })
+      sessions.remember({ keys, data: next, revision: saved.revision, lock: channel.current?.marker() })
       if (!stay) open()
     }
     if (message) notice(message)
@@ -441,10 +513,8 @@ function App({ locale }) {
       if (modal === 'reset') {
         check(confirm === 'DELETE', 'confirmErase')
         await vault.erase(record)
-        if (alive()) {
-          channel.current?.send('changed')
-          lock()
-        }
+        notifyChanged(window, channel.current)
+        if (alive()) lock()
       } else if (modal === 'restore') {
         const list = await readBackup(values)
         if (!alive()) return
@@ -452,23 +522,23 @@ function App({ locale }) {
         setPlan(planRestore(data?.items || [], list))
         open('preview')
       } else if (modal === 'export') {
-        vault.passwordCheck(password, repeat)
-        check(current !== password, 'differentPassword')
-        await vault.unlock(record, current)
+        await vault.exportBackup(record, values, alive, (bytes) => {
+          check(!channel.current?.missedLock(), 'remoteLock')
+          download(bytes)
+        })
         if (!alive()) return
-        const bytes = await vault.backup(data.items, password)
-        if (!alive()) return
-        download(bytes)
         const next = markBackedUp(withPreferences({ ...data, masked: mask.hidden }, {}), Date.now())
         await commit(alive, next, session.keys, t('exported'), true)
         if (alive()) open()
       } else if (modal === 'change') {
         vault.passwordCheck(password, repeat)
         await vault.unlock(record, current)
+        if (!alive()) return
         await commit(alive, data, await vault.derive(password), t('done'))
       } else if (record) {
         const unlocked = await vault.unlock(record, password)
-        if (alive()) enter(unlocked.keys, unlocked.data)
+        check(!channel.current?.missedLock(), 'remoteLock')
+        if (alive()) enter(unlocked.keys, unlocked.data, record.revision)
       } else {
         vault.passwordCheck(password, repeat)
         await commit(alive, vault.empty, await vault.derive(password))
@@ -527,7 +597,7 @@ function App({ locale }) {
             <div className="bs-headerActions">
               {!!data.items.length && (
                 <Tool
-                  name={mask.hidden ? 'hide' : 'eye'}
+                  name={mask.hidden ? 'eye' : 'hide'}
                   label={t(mask.hidden ? 'show' : 'hide')}
                   onClick={() => dispatchMask({ type: 'toggle' })}
                 />
@@ -584,6 +654,7 @@ function App({ locale }) {
                     <button
                       type="button"
                       aria-pressed={layout === 'cards'}
+                      disabled={busy}
                       onClick={() => changeLayout('cards')}
                     >
                       <Icon name="grid" size={16} />
@@ -592,6 +663,7 @@ function App({ locale }) {
                     <button
                       type="button"
                       aria-pressed={layout === 'compact'}
+                      disabled={busy}
                       onClick={() => changeLayout('compact')}
                     >
                       <Icon name="list" size={16} />
@@ -600,7 +672,7 @@ function App({ locale }) {
                   </div>
                   <label className="bs-sort">
                     <span>{t('sort')}</span>
-                    <select value={sort} onChange={(e) => changeSort(e.target.value)}>
+                    <select value={sort} disabled={busy} onChange={(e) => changeSort(e.target.value)}>
                       <option value="name">{t('sortName')}</option>
                       <option value="issuer">{t('sortIssuer')}</option>
                       <option value="manual">{t('sortManual')}</option>
@@ -611,7 +683,7 @@ function App({ locale }) {
                       type="button"
                       className="bs-orderButton"
                       onClick={() => open('order')}
-                      disabled={data.items.length < 2}
+                      disabled={busy || data.items.length < 2}
                     >
                       <Icon name="sort" size={16} />
                       {t('order')}
@@ -662,6 +734,7 @@ function App({ locale }) {
                         compact={layout === 'compact'}
                         mask={mask.hidden}
                         badge={labels.get(a.id)}
+                        busy={busy}
                         now={now}
                         notice={notice}
                         onPin={() =>

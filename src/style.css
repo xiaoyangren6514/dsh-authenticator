@@ -25,6 +25,10 @@
   padding-top: var(--dsh-frame-top-clearance, 0px);
   overflow-wrap: anywhere;
 }
+.bs-root[data-checking-vault],
+.bs-root[data-checking-vault] * {
+  visibility: hidden;
+}
 .bs-root,
 .bs-root * {
   box-sizing: border-box;
@@ -732,9 +736,7 @@
 .bs-orderList strong {
   font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .bs-orderList small {
   font-size: 12px;

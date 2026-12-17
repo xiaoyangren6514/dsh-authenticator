@@ -10,7 +10,7 @@ import {
   planRestore,
   previewRestore,
 } from '../src/accounts.js'
-import { connectTabs, maskState } from '../src/privacy.js'
+import { connectTabs, maskState, notifyChanged, watchVisibility } from '../src/privacy.js'
 import * as vault from '../src/vault.js'
 import { prepareRestore } from '../src/recovery.js'
 
@@ -191,4 +191,170 @@ test('mask takes effect immediately and survives a failed write and a busy toggl
   const writing = maskState(hidden, { type: 'writing' })
   assert.equal(writing.hidden, true)
   assert.deepEqual(maskState(writing, { type: 'toggle' }), { hidden: false, pending: true })
+})
+
+const exportFields = { current: pass, password: filePass, repeat: filePass }
+const active = () => true
+
+test('new vaults mask codes, existing vaults keep their explicit choice', async (t) => {
+  setup(t)
+  assert.equal(vault.empty.masked, true)
+  const record = await vault.save(undefined, { ...vault.empty, masked: false }, await vault.derive(pass))
+  assert.equal((await vault.unlock({ revision: record.revision }, pass)).data.masked, false)
+})
+
+test('missed password change, erase and recreation invalidate cached unlock and export', async (t) => {
+  setup(t)
+  const keys = await vault.derive(pass)
+  const cached = await vault.save(undefined, { ...vault.empty, items: [old] }, keys)
+  const current = await vault.save(cached, { ...vault.empty, items: [other] }, await vault.derive(newPass))
+  const download = t.mock.fn()
+  async function rejectObsolete() {
+    await assert.rejects(vault.unlock(cached, pass), /stale/)
+    await assert.rejects(vault.exportBackup(cached, exportFields, active, download), /stale/)
+    assert.equal(download.mock.callCount(), 0)
+  }
+  await rejectObsolete()
+  await assert.rejects(vault.unlock(current, pass), /decrypt/)
+  await assert.rejects(vault.requireCurrent(undefined), /stale/)
+  await vault.erase(current)
+  await rejectObsolete()
+  assert.equal(await vault.requireCurrent(undefined), undefined)
+  await vault.save(undefined, vault.empty, keys)
+  await rejectObsolete()
+})
+
+test('a replacement during decryption cannot open the old session', async (t) => {
+  setup(t)
+  const keys = await vault.derive(pass)
+  const cached = await vault.save(undefined, { ...vault.empty, items: [old] }, keys)
+  const decrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+  t.mock.method(crypto.subtle, 'decrypt', async (...args) => {
+    const plain = await decrypt(...args)
+    await vault.save(cached, vault.empty, keys)
+    return plain
+  })
+  await assert.rejects(vault.unlock(cached, pass), /stale/)
+})
+
+test('an erase during backup encryption blocks delivery before any download starts', async (t) => {
+  setup(t)
+  const cached = await vault.save(undefined, { ...vault.empty, items: [old] }, await vault.derive(pass))
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle)
+  t.mock.method(crypto.subtle, 'encrypt', async (...args) => {
+    const bytes = await encrypt(...args)
+    await vault.erase(cached)
+    return bytes
+  })
+  const download = t.mock.fn()
+  await assert.rejects(vault.exportBackup(cached, exportFields, active, download), /stale/)
+  assert.equal(download.mock.callCount(), 0)
+  assert.equal(await vault.load(), undefined)
+})
+
+test('export uses live stored items and requires an active session and independent password', async (t) => {
+  setup(t)
+  const saved = await vault.save(undefined, { ...vault.empty, items: [old] }, await vault.derive(pass))
+  const expected = { revision: saved.revision }
+  const download = t.mock.fn()
+  await assert.rejects(
+    vault.exportBackup(expected, { ...exportFields, current: filePass }, active, download),
+    /differentPassword/,
+  )
+  await assert.rejects(
+    vault.exportBackup(expected, { ...exportFields, current: 'wrong' }, active, download),
+    /decrypt/,
+  )
+  await vault.exportBackup(expected, exportFields, () => false, download)
+  assert.equal(download.mock.callCount(), 0)
+  await vault.exportBackup(expected, exportFields, active, download)
+  assert.equal(download.mock.callCount(), 1)
+  const rows = await vault.recover(download.mock.calls[0].arguments[0], filePass)
+  assert.deepEqual(rows.map((row) => row.secret), [old.secret])
+})
+
+test('a write completing after panel disposal still signals other tabs', async (t) => {
+  const peer = Promise.withResolvers()
+  const receiver = connectTabs(globalThis, peer.resolve)
+  const closed = connectTabs(globalThis, () => {})
+  closed.close()
+  const timer = setTimeout(() => peer.reject(Error('timeout')), 2000)
+  t.after(() => {
+    receiver.close()
+    clearTimeout(timer)
+  })
+  notifyChanged(globalThis, closed)
+  assert.equal(await peer.promise, 'changed')
+})
+
+test('missed manual lock persists across checks until acknowledged, without storing user data', () => {
+  const store = new Map()
+  const host = {
+    BroadcastChannel: class {
+      postMessage() {} // Simulate a suspended peer missing every signal.
+      close() {}
+    },
+    localStorage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, value),
+    },
+  }
+  const writer = connectTabs(host, assert.fail)
+  const reader = connectTabs(host, assert.fail)
+  const originalMarker = reader.marker()
+  writer.send('changed')
+  assert.equal(reader.missedLock(), false)
+  writer.send('lock')
+  assert.notEqual(reader.marker(), originalMarker)
+  assert.equal(writer.missedLock(), false)
+  assert.equal(reader.missedLock(), true)
+  assert.equal(reader.missedLock(), true)
+  assert.equal(store.size, 1)
+  assert.match(store.get('dsh-totp-lock'), /^[0-9a-f-]{36}$/)
+  reader.acknowledgeLock()
+  assert.equal(reader.missedLock(), false)
+  writer.close()
+  reader.close()
+})
+
+test('a resumed tab stays concealed until the latest check passes and ignores disposed checks', async () => {
+  const doc = new EventTarget(), checks = [], failures = []
+  const attributes = new Map()
+  const root = {
+    setAttribute: (key, value) => attributes.set(key, value),
+    removeAttribute: (key) => attributes.delete(key),
+  }
+  const stop = watchVisibility(doc, root, () => {
+    const check = Promise.withResolvers()
+    checks.push(check)
+    return check.promise
+  }, (error) => failures.push(error.message))
+  function visit(hidden) {
+    doc.hidden = hidden
+    doc.dispatchEvent(new Event('visibilitychange'))
+  }
+  visit(true)
+  assert.equal(attributes.size, 1)
+  visit(false)
+  visit(true)
+  visit(false)
+  checks[0].resolve()
+  await Promise.resolve()
+  assert.equal(attributes.size, 1)
+  checks[1].resolve()
+  await Promise.resolve()
+  assert.equal(attributes.size, 0)
+  visit(false)
+  checks[2].reject(Error('stale'))
+  await Promise.resolve()
+  assert.deepEqual(failures, ['stale'])
+  assert.equal(attributes.size, 1)
+  visit(false)
+  stop()
+  checks[3].reject(Error('storage'))
+  await Promise.resolve()
+  visit(false)
+  assert.equal(checks.length, 4)
+  assert.deepEqual(failures, ['stale'])
+  assert.equal(attributes.size, 0)
 })

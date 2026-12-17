@@ -13,6 +13,10 @@ npm test
 npm pack --dry-run
 ```
 
+For release work in the source repository, see the [maintainer guide](https://github.com/xiaoyangren6514/dsh-authenticator/blob/main/docs/PUBLISHING.md).
+With `DSH_INSTALL_DIR` set to the DSH CLI package directory, run `npm run check:market`
+to verify the local index with DSH's own Discover reader and search engine.
+
 Never test with production authentication seeds, recovery codes or personal
 vault backups. Use the public RFC test values and generated temporary accounts.
 

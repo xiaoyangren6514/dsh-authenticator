@@ -2,11 +2,13 @@
 
 English | [简体中文](README.zh.md)
 
-BlueSec Authenticator is a privacy-first local **TOTP / MFA / 2FA authenticator** for
-[DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness). It opens as a
-sidebar panel, generates standard TOTP codes for compatible services, and keeps accounts
-encrypted in the current browser origin. It does not use a cloud service or expose seeds
-or codes to models.
+Generate and copy **TOTP codes for 2FA/MFA** from the
+[DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) sidebar.
+Scan a QR code, paste a screenshot or enter a setup key. BlueSec Authenticator
+encrypts accounts in this browser without a cloud service.
+
+Use standard TOTP enrollment codes from services such as GitHub and AWS. Keep
+your recovery codes and verify a sign-in before removing your old authenticator.
 
 ![Illustrative feature artwork: a blue watch and two protected account cards](docs/preview.svg)
 
@@ -19,48 +21,49 @@ or codes to models.
 | Local vault | AES-256-GCM encrypted records in IndexedDB with PBKDF2-HMAC-SHA256 (600,000 iterations), random salt/IV and an idle auto-lock. |
 | Enroll accounts | QR camera scan, image picker, drag/drop/paste, `otpauth://totp/` link, or manual Base32 key. |
 | Fast daily use | Large grouped codes, one-click copy, per-account countdown rings and a colored warning in the last five seconds. |
-| Organization | Search across services, accounts, notes and groups; pinned filter; group filters; cards or compact view; sort by name, service or custom order. |
+| Organization | Search services, accounts, notes and groups. Filter by group or pinned status. Choose cards or compact view and sort by account, service or custom order. |
 | Identity | Automatic local geometric icons for common service types plus optional explicit icon and six theme-derived color palettes. No remote icons. |
-| Privacy | Instant code masking, clipboard feedback tied to the current period, manual cross-tab lock and same-origin tab synchronization. |
+| Privacy | New vaults hide codes by default. Copy while hidden, signal other tabs to lock, and check the vault revision when returning to a tab. |
 | Backup | Password-protected `.bluesec` (BS01) backup and atomic preview/restore, including conflict selection and a last-export status indicator. |
 | Accessibility | Keyboard shortcuts (`/`, `N`, `Escape` in search), focus restoration for dialogs, visible labels and responsive controls in English and Chinese. |
 
 ## Installation
 
-Prepared for marketplace publication as **`dsh-authenticator` version `0.2.0`** for DSH
-`^0.3.0-rc.3` and Node.js 22 or newer.
+Version **0.2.0** supports DSH `^0.3.0-rc.3` and Node.js 22 or newer.
 
-- **DSH plugin market:** after the package is published, add the prepared HTTPS index URL
-  and install **dsh-authenticator** from **Plugins → Discover**. See
-  [`marketplace/README.md`](marketplace/README.md) and [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
-- **Release artifact:** install the tarball/zip from the GitHub release once available.
-- **Local development:** in DSH choose **Plugins → Add plugin** and select this project
-  directory. A linked directory install must remain on disk. Bundled `client.js` needs no
-  consumer-side build.
+1. Open **Plugins → Add plugin**. For a local install, extract the source archive and
+   select the directory containing `package.json`. Keep the linked directory on disk.
+   The client and QR worker are already built.
+2. Alternatively, enter `dsh-authenticator@0.2.0` when available on your npm registry.
+   If you enabled **Custom plugin indexes** and configured a source listing the plugin,
+   search for **BlueSec Authenticator** under **Plugins → Discover**.
+3. Check the source and version, confirm installation and enable the plugin.
 
 Then open **蓝秒验证器 / BlueSec Authenticator** from the DSH sidebar. Use HTTPS or
 localhost so Web Crypto, IndexedDB and clipboard APIs are available.
 
 ## Using the authenticator
 
-1. On first use, create a vault password of at least 12 characters or restore a BlueSec
-   backup. Enable automatic system time on the device because TOTP depends on the clock.
+1. On first use, create a vault password of at least 6 characters (a longer, less
+   predictable passphrase is safer) or restore a BlueSec backup. Enable automatic system
+   time on the device because TOTP depends on the clock.
 2. In the target service's two-step verification settings, obtain a setup QR code or key.
    Choose **Add account**, review the service, account and parameters, and save it.
    Groups are optional. Notes are useful when two different keys share the same service and
    account name. The service icon can be detected locally or picked manually.
-3. Click the grouped code to copy an unspaced code and enter it at the target service.
-   Mask codes immediately with the eye control; click the mask or code area to copy while
-   hidden. If the next time step is close, the interface warns before the code changes.
-4. Search or filter accounts and switch between card and compact views. Sorting offers
-   name, service and custom order. In custom order, pinned accounts stay first; use the
-   order dialog's move-up/move-down buttons to change positions without dragging.
+3. New vaults show dots by default. Click the dots to copy the code without spaces.
+   Use the eye control to show or hide codes. If a code expires soon, wait for the next
+   one and copy it again.
+4. Choose **Account** to sort by login or email, or **Service** to sort by provider.
+   Each falls back to the other if the field is empty. Pinned accounts always come first.
+   In **Custom order**, select **Adjust order** and use the move-up/move-down buttons.
 5. Keep an eye on the backup bar. It reports no backup yet, account changes since the last
    export, or no account changes since the last export. A download request is not proof
    that the browser saved the file; confirm the file yourself.
-6. Click the lock control to clear the unlocked session in this tab and signal other tabs
-   on the same browser origin. Switching away from the DSH panel locks the session; browser
-   tab switches follow the configured idle timeout (default 5 minutes).
+6. Switching between DSH panels keeps this page's unlocked session, so you do not need to
+   re-enter the password each time. Other browser tabs and leaving the page follow the
+   configured idle timeout (default 5 minutes). Click the lock control to lock immediately
+   and signal other tabs on the same browser origin.
 
 Keyboard shortcuts work when focus is within the plugin content and not inside an input or
 select: `/` focuses search, `N` opens the add-account dialog, and `Escape` inside search
@@ -71,7 +74,7 @@ clears the query. Dialog focus is returned to the opening control when possible.
 - Accounts are stored only in this browser profile and origin (scheme, host and port).
   Other DSH sessions on the same origin share that vault. There is no sync.
 - **Back up** from the status bar or **Security and backups**. Export requires the current
-  vault password, and the backup password must be at least 12 characters and different from
+  vault password, and the backup password must be at least 6 characters and different from
   the vault password. Store the `.bluesec` file and its password separately. Neither
   password can be recovered by DSH or this plugin.
 - The backup status fingerprint covers account contents (including order, pinning, group,
@@ -95,10 +98,18 @@ clears the query. Dialog focus is returned to the opening control when possible.
 
 ## Security model
 
-Only ciphertext is stored at rest. Passwords and decrypted keys exist in page memory while
-unlocked and cannot be guaranteed to be erased instantly. Use DSH on a trusted browser,
-host and profile. Same-origin malicious scripts, compromised browsers/extensions, screen
-sharing and an untrusted DSH deployment are outside the protection boundary.
+Account contents are encrypted at rest. Random revisions and cross-tab lock markers
+contain no account data. Unlock and password changes read the current IndexedDB record
+and recheck its revision after decryption. Export rechecks before download. Returning
+tabs conceal the panel until the revision and lock marker have been checked. The unlocked
+session survives DSH panel switches in page memory until idle expiry, manual lock, page
+hide or plugin unload; it is never written to storage. Browsers can restrict storage and
+cross-tab delivery, so check each tab on shared devices.
+
+The plugin never sends keys or codes to a model and provides no agent tools to read
+them. Sensitive data in memory cannot be guaranteed to be erased instantly. Use a
+trusted browser and DSH host. Same-origin scripts, extensions, screen sharing, screen
+automation and the system clipboard are outside the vault's protection boundary.
 
 The plugin performs no telemetry or network fetching. QR images and camera frames are
 processed locally. jsQR runs in a same-origin Blob Worker; if workers are unavailable,
@@ -131,18 +142,15 @@ npm audit --audit-level=moderate
 npm pack --dry-run --ignore-scripts
 ```
 
-The current suite has **77 automated tests** covering TOTP vectors, encryption/backup
-formats, transaction conflicts, recovery, clipboard timing, keyboard/localization data,
-organization logic, Worker protocol/fallback and release metadata. Real Chromium checks
-cover the Blob Worker decoder and native IndexedDB metadata; see
-[`docs/acceptance.md`](docs/acceptance.md) for results and remaining manual checks.
+Run these commands from the source tree. Tests cover TOTP vectors, vault and backup
+formats, concurrent updates, recovery, clipboard timing, account organization, worker
+fallback and packaged resources.
 jsQR is bundled with its license in [`NOTICE.txt`](NOTICE.txt); React is provided by DSH.
 
 ## Documentation and license
 
 - [Chinese README](README.zh.md)
 - [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
-- [Publishing guide](docs/PUBLISHING.md) · [Marketplace listing copy](docs/marketplace-listing.md)
-- [Design](docs/design.md) · [Acceptance record](docs/acceptance.md)
+- [Design](docs/design.md)
 
 MIT © 2026 fly. See [`LICENSE`](LICENSE).

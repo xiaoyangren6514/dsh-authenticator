@@ -41,9 +41,13 @@
   "plugins": [
     {
       "name": "dsh-authenticator",
+      "title": {
+        "en": "BlueSec Authenticator",
+        "zh": "蓝秒验证器"
+      },
       "description": {
-        "en": "Privacy-first local MFA / 2FA authenticator for DSH. Generate standard TOTP codes, import accounts by QR, image, link or key, organize with groups and views, and protect secrets with an encrypted vault and backups.",
-        "zh": "DSH 的本地验证器，支持标准 TOTP 动态口令与 MFA / 2FA 场景。扫码、图片、链接或密钥添加账户，支持分组、卡片/紧凑视图、快速复制、自动锁定和加密备份恢复。"
+        "en": "Generate and copy TOTP codes for 2FA/MFA directly from the DSH sidebar. Scan QR codes, paste screenshots or enter setup keys. An encrypted local vault, auto-lock and encrypted backups protect your accounts without cloud sync.",
+        "zh": "在 DSH 侧栏一键复制 TOTP 动态验证码，用于两步验证（2FA / MFA）。支持扫码、粘贴二维码截图或输入密钥。账户在浏览器本地加密保存，支持自动锁定和加密备份，无需云服务。"
       },
       "icon": "icon.svg",
       "author": "fly",
@@ -67,12 +71,24 @@
           "security",
           "privacy",
           "local-first",
+          "bluesec",
+          "otpauth",
+          "one-time-password",
+          "qr-code",
+          "蓝秒验证器",
           "验证器",
           "身份验证器",
           "动态口令",
           "双因素认证",
           "多因素认证",
-          "二次验证"
+          "二次验证",
+          "动态验证码",
+          "双因素验证",
+          "多因素验证",
+          "两步验证",
+          "一次性密码",
+          "二维码",
+          "安全令牌"
         ],
         "labels": ["mfa", "totp", "local-first"]
       },

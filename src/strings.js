@@ -28,7 +28,7 @@ const pairs = {
   cards: ['卡片', 'Cards'],
   compact: ['紧凑', 'Compact'],
   sort: ['排序', 'Sort'],
-  sortName: ['按名称', 'Name'],
+  sortName: ['按账号', 'Account'],
   sortIssuer: ['按服务', 'Service'],
   sortManual: ['自定义顺序', 'Custom order'],
   order: ['调整顺序', 'Adjust order'],
@@ -86,8 +86,8 @@ const pairs = {
     'This tab is locked. Your browser blocked the signal. Lock other tabs too.',
   ],
   weakHint: [
-    '密码规律明显，建议使用更难猜测的长密码。',
-    'Predictable password. Use a longer, less obvious passphrase.',
+    '密码较短或规律明显，建议使用更长、更难猜的密码。',
+    'Short or predictable password. A longer, less obvious passphrase is safer.',
   ],
   differentPassword: [
     '请为备份设置与密钥库不同的密码。',
@@ -138,7 +138,7 @@ const pairs = {
   welcome: ['解锁密钥库', 'Unlock your vault'],
   password: ['密钥库密码', 'Vault password'],
   repeat: ['再次输入密码', 'Confirm password'],
-  hint: ['至少 12 个字符，建议使用独立长密码', 'At least 12 characters, ideally a unique passphrase'],
+  hint: ['至少 6 个字符，建议使用更长密码', 'At least 6 characters; longer is safer'],
   reminder: [
     '密码无法找回。清除站点数据或更换浏览器前，请先导出加密备份。',
     'Passwords cannot be recovered. Export an encrypted backup before clearing site data or changing browsers.',
@@ -229,8 +229,8 @@ const pairs = {
   idle: ['无操作后自动锁定', 'Auto-lock after inactivity'],
   minutes: ['分钟', 'min'],
   away: [
-    '切换 DSH 面板会立即锁定。切到其他浏览器标签页时按空闲时间锁定。',
-    'Switching DSH panels locks immediately. Switching browser tabs uses the idle timeout.',
+    '切换 DSH 面板会保留本次解锁状态，切到其他标签页或离开页面后按空闲时间锁定。需要立即锁定请点锁按钮。',
+    'Switching DSH panels keeps this page unlocked. Other tabs and leaving the page follow the idle timeout. Use the lock button to lock now.',
   ],
   change: ['更改密钥库密码', 'Change vault password'],
   current: ['当前密码', 'Current password'],
@@ -277,7 +277,7 @@ const pairs = {
     '生成失败，请检查系统时间和浏览器。',
     'Unable to generate code. Check your clock and browser.',
   ],
-  weak: ['请使用至少 12 个字符的密码。', 'Use at least 12 characters.'],
+  weak: ['请使用至少 6 个字符的密码。', 'Use at least 6 characters.'],
   mismatch: ['两次密码不一致。', 'Passwords do not match.'],
   decrypt: ['密码不正确或数据已损坏。', 'Incorrect password or damaged data.'],
   badFile: ['文件格式错误或内容无效。', 'Invalid file format or data.'],
@@ -295,7 +295,10 @@ const pairs = {
   retry: ['重试', 'Retry'],
   fail: ['操作失败，请检查输入和浏览器权限。', 'Operation failed. Check input and browser permissions.'],
   busy: ['正在处理…', 'Working…'],
-  tip: ['点击数字复制，圆环显示剩余秒数。', 'Click a code to copy it. Rings show seconds left.'],
+  tip: [
+    '点击验证码即可复制，隐藏时也可复制。圆环显示剩余秒数。',
+    'Click a code to copy it, even when hidden. Rings show seconds left.',
+  ],
   clock: [
     '验证码依赖设备时间，若连续验证失败，请开启系统自动校时。',
     'Codes use the device clock. Enable automatic time if verification fails repeatedly.',

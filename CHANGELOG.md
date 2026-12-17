@@ -12,7 +12,7 @@ and releases use [Semantic Versioning](https://semver.org/).
   services, accounts, notes and groups.
 - Local geometric service icons, explicit icon selection and six theme-token
   avatar color palettes.
-- Card and compact account views, name/service/custom sorting and a
+- Card and compact account views, account/service/custom sorting and a
   keyboard-accessible order dialog with pinned boundaries.
 - Backup status bar with last-export time, content fingerprint and reminders
   when accounts have changed since the last export.
@@ -22,11 +22,25 @@ and releases use [Semantic Versioning](https://semver.org/).
   narrower-screen layout refinements.
 - Formal package metadata, MIT license, security policy and publishing guides.
 
+### Fixed
+
+- A tab that missed a vault change now rejects stale unlocks, password changes
+  and backup downloads. Returning tabs recheck the revision and manual lock marker.
+- Account and service sorting use separate primary fields. Reorder controls
+  identify the account, and write controls indicate when a save is in progress.
+- Discover cards use localized titles and include the brand and common Chinese
+  search terms. The release check verifies relative links against the npm file list.
+
 ### Changed
 
 - Final package, repository and npm name is `dsh-authenticator`; the installed
   plugin title remains **BlueSec Authenticator / 蓝秒验证器**.
 - Backup wording distinguishes an export request from a confirmed saved file.
+- New vaults hide codes by default. Existing vaults keep their saved preference.
+- Vault and backup passwords now require at least 6 characters instead of 12;
+  short or predictable choices show an advisory hint.
+- Switching DSH panels keeps this page's unlocked session in memory until
+  idle expiry, manual lock, leaving the page or plugin unload.
 - Releases are prepared for English and Chinese marketplaces with the same
   package version and encrypted storage compatibility.
 
@@ -37,8 +51,8 @@ and releases use [Semantic Versioning](https://semver.org/).
   builds remain readable.
 - UI panel and locale namespace intentionally stay `dsh-totp` so upgrades keep
   existing panel selection and strings discoverable.
-- New optional account and vault fields are absent in legacy data and default
-  to cards/name sorting with no backup record until the first export.
+- Legacy data defaults to cards and account sorting with no backup record until
+  the first export.
 
 ## [0.1.0] - 2026-12-17
 

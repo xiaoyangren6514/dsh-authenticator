@@ -116,16 +116,31 @@ test('groups normalize case and width while search covers names, notes and group
   assert.equal(groupKey(items[3]), 'none')
   const ids = (options) => visibleAccounts(items, options).map((row) => row.id)
   assert.deepEqual(ids({ sort: 'manual' }), ['p1', 'p2', 'u1', 'u2'])
-  assert.deepEqual(ids({ sort: 'name' }), ['p2', 'p1', 'u2', 'u1'])
+  assert.deepEqual(ids({ sort: 'name' }), ['p2', 'p1', 'u1', 'u2'])
   assert.deepEqual(ids({ sort: 'issuer' }), ['p2', 'p1', 'u2', 'u1'])
   assert.deepEqual(ids({ sort: 'name', query: 'OFFICE' }), ['u2'])
   assert.deepEqual(ids({ sort: 'name', query: 'personal' }), ['p1'])
-  assert.deepEqual(ids({ sort: 'name', query: 'work' }), ['u2', 'u1'])
+  assert.deepEqual(ids({ sort: 'name', query: 'work' }), ['u1', 'u2'])
   assert.deepEqual(ids({ sort: 'manual', pinnedOnly: true }), ['p1', 'p2'])
   assert.deepEqual(ids({ sort: 'manual', group: 'g:work' }), ['u1', 'u2'])
   assert.deepEqual(ids({ sort: 'manual', group: 'none' }), ['p2'])
   assert.deepEqual(ids({ sort: 'manual', group: 'g:work', pinnedOnly: true }), [])
   assert.deepEqual(ids({ sort: 'name', group: 'g:missing' }), [])
+})
+
+test('account and service sorts use different primary keys, fallbacks and stable tie breakers', () => {
+  const rows = [
+    { issuer: 'Zed', account: 'Amy' },
+    { issuer: 'Acme', account: 'Zoe' },
+    { issuer: '', account: 'Ben' },
+    { issuer: 'Delta', account: '' },
+    { issuer: 'Beta', account: 'Amy' },
+    { issuer: 'Acme', account: 'Toby' },
+  ].map((row, id) => ({ ...base, ...row, id }))
+  const ids = (sort) => visibleAccounts(rows, { sort }).map((row) => row.id)
+  assert.deepEqual(ids('name'), [4, 0, 2, 3, 5, 1])
+  assert.deepEqual(ids('issuer'), [5, 1, 2, 4, 3, 0])
+  assert.deepEqual(ids('manual'), [0, 1, 2, 3, 4, 5])
 })
 
 test('custom ordering swaps neighbors within pinned or unpinned groups without mutation', () => {

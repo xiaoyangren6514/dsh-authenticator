@@ -28,6 +28,14 @@ model, but reports about bypassing the documented boundaries are welcome.
   recovery, cloud sync, telemetry, remote icon fetch or agent tool for secrets.
 - AES-256-GCM and PBKDF2-HMAC-SHA256 protect stored envelopes. Passwords and
   decrypted keys necessarily exist in page memory while the vault is unlocked.
+- The unlocked session is kept in page memory across DSH panel switches, then
+  cleared by idle expiry, manual lock, page hide or plugin unload. It is never
+  written to storage. Returning panels still verify the vault revision and
+  lock marker before showing accounts.
+- Unlock, password changes and export check the live IndexedDB revision. Tabs
+  signal a manual lock and store a random lock marker when permitted. Both
+  mechanisms can be limited by the browser. Check all tabs on shared devices.
+  Changing a vault password cannot revoke existing backups or copied data.
 - A DSH plugin runs in the same browser origin as other web content allowed by
   the host. Do not enter production secrets into an untrusted DSH deployment.
 - QR decoding runs locally. The Worker falls back to main-thread decoding when

@@ -56,15 +56,15 @@ export function visibleAccounts(
     return result.sort(
       (a, b) =>
         byPin(a, b) ||
-        collator.compare(a.issuer || a.account, b.issuer || b.account) ||
-        collator.compare(a.account, b.account),
+        collator.compare(a.account || a.issuer, b.account || b.issuer) ||
+        collator.compare(a.issuer, b.issuer),
     )
   }
   if (sort === 'issuer') {
     return result.sort(
       (a, b) =>
         byPin(a, b) ||
-        collator.compare(a.issuer || '', b.issuer || '') ||
+        collator.compare(a.issuer || a.account, b.issuer || b.account) ||
         collator.compare(a.account, b.account),
     )
   }

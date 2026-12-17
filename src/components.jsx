@@ -235,7 +235,7 @@ export function Modal({ title, close, busy, children }) {
     </dialog>
   )
 }
-export function Card({ item, badge, now, mask, onPin, onEdit, notice, compact = false }) {
+export function Card({ item, badge, now, mask, busy, onPin, onEdit, notice, compact = false }) {
   const t = useT(),
     [value, set] = useState(null),
     [copiedFrame, mark] = useState(null),
@@ -301,6 +301,7 @@ export function Card({ item, badge, now, mask, onPin, onEdit, notice, compact = 
           <Tool
             name="pin"
             active={pinned}
+            disabled={busy}
             label={`${t(pinned ? 'unpin' : 'pin')} ${identity}`}
             onClick={onPin}
           />
