@@ -15,8 +15,8 @@ That URL becomes live only after the repository is pushed and Pages is enabled.
 Before making the index live:
 
 1. Publish version `0.2.0` to npm as `dsh-authenticator`.
-2. Replace `publishTimestamp` (`1797483084`, the preparation timestamp) with
-   the actual registry publication time in Unix seconds for `0.2.0`. See the
+2. `publishTimestamp` is the actual registry publication time of `0.2.0`
+   (`1797820800`, 2026-12-21T02:40:00.458Z). See the
    [release guide](../docs/PUBLISHING.md) for the registry query.
 3. From the project root, run `npm run check:market` with `DSH_INSTALL_DIR`
    set to the installed DSH CLI directory. This validates the index, exact
