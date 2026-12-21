@@ -40,8 +40,8 @@ without a migration plan.
 - [x] Self-contained, text-free feature illustration `docs/preview.svg`
   (with a 2x raster `docs/preview.png` for directories that require PNG) and
   matching marketplace icon.
-- [x] Native DSH market index staging artifact under `marketplace/` with
-  declared category, labels and searchable keywords.
+- [x] Native DSH market index under `marketplace/` with declared category,
+  labels, searchable keywords and the registry publication timestamp.
 - [x] Automated release metadata checks, validation of packed resources and
   relative links, and a DSH Discover search check for 26 queries.
 
@@ -66,7 +66,7 @@ Complete the preflight and the browser checklist before tagging a release.
    package from a clean DSH test profile.
 6. Read the actual `0.2.0` timestamp with `npm view dsh-authenticator time --json --registry=https://registry.npmjs.org/`.
    Convert the registry's ISO time to Unix seconds using `Math.floor(Date.parse(iso) / 1000)`.
-   Replace the staging `publishTimestamp` in `marketplace/index.json` and rerun
+   Replace the preliminary `publishTimestamp` in `marketplace/index.json` and rerun
    `npm run check:market`. Commit the index update separately. Serve the index
    and sibling icon over HTTPS at the [documented paths](../marketplace/README.md).
 7. Add the HTTPS index URL in **Plugins → Discover → Manage index sources…**.

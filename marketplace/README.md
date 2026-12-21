@@ -5,14 +5,15 @@ This directory is a deployable static source for the DSH plugin market
 no redirects. For example, GitHub Pages or any static object store can serve
 this directory unchanged.
 
-The prepared source URL for the documented repository is:
+The live source URL for the documented repository is:
 
 ```text
 https://xiaoyangren6514.github.io/dsh-authenticator/marketplace/index.json
 ```
 
-That URL becomes live only after the repository is pushed and Pages is enabled.
-Before making the index live:
+It is served by GitHub Pages from `main` (`/` path, `marketplace/` directory)
+and points to the published npm package `dsh-authenticator@0.2.0`. For a new
+release:
 
 1. Publish version `0.2.0` to npm as `dsh-authenticator`.
 2. `publishTimestamp` is the actual registry publication time of `0.2.0`
@@ -25,7 +26,8 @@ Before making the index live:
    confirm the localized title appears, searches for `BlueSec`, `蓝秒验证器`,
    `mfa`, `2fa`, `totp`, `动态验证码` and `两步验证` return it, and install it.
 
-The prepared index is a staging artifact: installing from it before the npm
-publication exists will fail at the package registry. Do not claim the package
-is published until `npm view dsh-authenticator@0.2.0` and a fresh DSH install
-succeed.
+The live index was verified on 2026-12-21: `npm view dsh-authenticator@0.2.0`
+resolves, the Pages JSON and icon match the repository, and DSH's official
+parser accepts the index with install target `dsh-authenticator@0.2.0`.
+Before updating the index for a later release, keep `publishTimestamp` in sync
+with the registry time and repeat these checks.

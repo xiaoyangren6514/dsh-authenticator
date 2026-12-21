@@ -1,6 +1,6 @@
 # 蓝秒验证器 0.2.0 验收记录
 
-2026-12-17，DSH Web `0.3.0-rc.3`。使用公开 RFC 向量、合成账户和临时数据库，未读取真实账户或备份。
+2026-12-17，DSH Web `0.3.0-rc.3`。使用公开 RFC 向量、合成账户和临时数据库，未读取真实账户或备份。发布收尾验证时间为 2026-12-21。
 
 ## 发布前回归
 
@@ -38,6 +38,20 @@
 
 ## 公开发布
 
-本地验证未执行发布。`publishTimestamp` 目前是预备值，须在 npm 版本可查询后换成该版本的实际发布时间。外部发布顺序和校验命令见[发布指南](PUBLISHING.md)。上线后应从干净的 DSH 配置复测搜索和安装。
+2026-12-21 已完成 `0.2.0` 对外发布与线上验证：
+
+| 项目 | 结果 |
+|---|---|
+| npm 包 | [`dsh-authenticator@0.2.0`](https://www.npmjs.com/package/dsh-authenticator/v/0.2.0) |
+| npm 发布时间 | `2026-12-21T02:40:00.458Z`；`publishTimestamp: 1797820800` |
+| npm 发行包 | 18 个文件，`dist.shasum` 为 `51efe84f1e39ab8306fc11678db709eba14ff158`，与发布包校验一致；`latest` 指向 `0.2.0` |
+| 线上安装检查 | 临时目录执行 `npm install dsh-authenticator@0.2.0` 后，Host 入口、Client、图标、双语 locale 和详情图资源均可加载 |
+| Git 标签 | `v0.2.0` 指向 `db69c93424759139a70ad015573a6d4bacbd9c9e`，与 npm `gitHead` 一致；索引时间戳更新为后续提交 `88619d9` |
+| GitHub Release | [`v0.2.0`](https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.0)，附件为 `dsh-authenticator-0.2.0.tgz`、`.zip` 和 `SHA256SUMS.txt`；下载附件与本地文件逐字节一致 |
+| 仓库设置 | Description、Homepage、14 个 Topics 和私有漏洞报告已更新/启用 |
+| Pages 与市场索引 | [线上索引](https://xiaoyangren6514.github.io/dsh-authenticator/marketplace/index.json) 与仓库一致；图标字节一致；DSH 官方解析器接受索引，安装目标为 `dsh-authenticator@0.2.0`，线上搜索命中品牌与常见中文查询 |
+| 发布后回归 | `npm run check` 95 项测试通过；`npm run check:market` 26 个查询全部命中；`npm audit --audit-level=moderate` 无已知漏洞 |
+
+仍未在已登录浏览器中进行完整 DSH 配置实机安装和 UI 交互验收；人工检查项见上文。外部发布顺序和下次发布命令见[发布指南](PUBLISHING.md)。
 
 本次未进行独立第三方安全审计。绑定真实账户前请妥善保存服务恢复码。
