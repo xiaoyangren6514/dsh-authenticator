@@ -12,11 +12,11 @@ only if the final public owner or package name changes.
 | English title | `BlueSec Authenticator · 2FA / MFA / TOTP` |
 | Installed DSH title | `蓝秒验证器` / `BlueSec Authenticator` |
 | Author | `fly` |
-| Version | `0.2.0` |
+| Version | `0.2.1` |
 | Category | 安全与隐私 / Security & privacy |
 | GitHub / source | `https://github.com/xiaoyangren6514/dsh-authenticator` |
 | Repository topics | `dsh`, `dsh-plugin`, `deepseek-harness`, `authenticator`, `totp`, `otp`, `2fa`, `mfa`, `two-factor-authentication`, `multi-factor-authentication`, `security`, `privacy`, `local-first`, `webcrypto` |
-| Compatibility | DSH `^0.3.0-rc.3` |
+| Compatibility | DSH `>=0.3.0-rc.3 <0.5.0` |
 | License | MIT |
 
 ## Short description

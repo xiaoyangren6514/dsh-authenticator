@@ -29,12 +29,12 @@ your recovery codes and verify a sign-in before removing your old authenticator.
 
 ## Installation
 
-Version **0.2.0** supports DSH `^0.3.0-rc.3` and Node.js 22 or newer.
+Version **0.2.1** supports DSH `>=0.3.0-rc.3 <0.5.0` and Node.js 22 or newer.
 
 1. Open **Plugins → Add plugin**. For a local install, extract the source archive and
    select the directory containing `package.json`. Keep the linked directory on disk.
    The client and QR worker are already built.
-2. Alternatively, enter `dsh-authenticator@0.2.0` when available on your npm registry.
+2. Alternatively, enter `dsh-authenticator@0.2.1` when available on your npm registry.
    If you enabled **Custom plugin indexes** and configured a source listing the plugin,
    search for **BlueSec Authenticator** under **Plugins → Discover**.
 3. Check the source and version, confirm installation and enable the plugin.
@@ -128,7 +128,7 @@ and cloud sync are not supported.
 
 - Public package, repository and npm name: **`dsh-authenticator`**.
 - Installed DSH title: **BlueSec Authenticator** (English) / **蓝秒验证器** (Chinese).
-- Version: `0.2.0`; tested with DSH `0.3.0-rc.3`.
+- Version: `0.2.1`; tested with DSH `0.4.0-alpha.1`. DSH 0.3.x remains supported.
 - Earlier local builds used the unpublished package name `dsh-totp`. The IndexedDB name
   remains `dsh-totp-v1`, encrypted formats remain DS01/BS01, and the runtime panel/locale
   identifiers remain `dsh-totp` so existing vaults and panel selection survive the rename.

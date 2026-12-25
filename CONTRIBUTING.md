@@ -4,7 +4,7 @@ Thank you for improving BlueSec Authenticator.
 
 ## Development
 
-Use Node.js 22 or newer and DSH `0.3.0-rc.3` or a compatible release.
+Use Node.js 22 or newer and DSH `>=0.3.0-rc.3 <0.5.0` (0.3.x and 0.4.x are supported).
 
 ```sh
 npm ci --ignore-scripts

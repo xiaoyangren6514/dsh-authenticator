@@ -1,8 +1,29 @@
-# 蓝秒验证器 0.2.0 验收记录
+# 蓝秒验证器 0.2.1 验收记录
+
+2026-12-25，DSH Web `0.4.0-alpha.1`（Node.js 24.24.0）。本次为 DSH 版本适配：仅调整 `engines.dsh` 与发布资料，密钥库、备份、界面和语言资源代码沿用 0.2.0。使用公开 RFC 向量、合成账户和临时数据库，未读取真实账户或备份。
+
+## 0.2.1 适配验收
+
+| 检查项 | 本地结果 |
+|---|---|
+| 版本声明 | `package.json` 与 `package-lock.json` 为 `0.2.1`；`engines.dsh` 由 `^0.3.0-rc.3` 改为 `>=0.3.0-rc.3 <0.5.0`，`engines.node` 仍为 `>=22`。 |
+| 范围语义 | DSH 使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 匹配。新增回归测试确认 `0.3.0-rc.3`、`0.3.0-rc.5`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.9` 通过，`0.3.0-rc.2`、`0.5.0`、`0.5.1`、`1.0.0` 被拒绝。 |
+| 升级指南核对 | 已阅读安装版 DSH `0.4.0-alpha.1` 的升级条目（`v0.3.0-rc.3`、`v0.3.0-rc.4`、`v0.4.0-alpha.1`）：没有插件使用的 `main` / `sidebar.panellist` 插槽、locale 服务、模块清单或 `ctx.effect` 变更。`v0.3.0-rc.5` 到 `0.4.0-alpha.1` 的升级指南目录缺失，已改为直接核对安装包接口。 |
+| 接口核对 | 在 DSH `0.4.0-alpha.1` 安装包中确认：`main` 仍按 `key` 分发并提供 `usePanelInfo`；`sidebar.panellist` 仍接受 `id` / `order` / `label`；locale 仍提供 `register` / `bind` / `subscribe` / `getSnapshot`；`dsh.client.platform` / `inject` / `immediately` 清单字段仍被接受。 |
+| `npm run check` | Node.js 24.24.0 从 `npm ci --ignore-scripts` 后构建，96 项测试全部通过（新增 1 项范围语义测试）；`client.js` 与 `NOTICE.txt` 构建产物逐字节未变。 |
+| `npm run check:market` | 使用 DSH `0.4.0-alpha.1` 的索引解析器与 Discover 搜索实现，通过全部 26 个查询，安装目标为 `dsh-authenticator@0.2.1`。 |
+| `npm audit --audit-level=moderate` | 未报告已知漏洞；`npm pack --dry-run --ignore-scripts` 仍为 18 个文件。 |
+| 运行加载 | 通过 `plugin_manager` 以 `enabled: true` 触发 profile 重新组合，返回 `application: applied`；`list_plugins` 中 `include:dsh-authenticator` 为 `enabled: true`、`fiberPhase: active`，不再报告 `incompatible-version`。 |
+| Client 插槽 | 通过已连接页面的 Inspector 确认：`main` 的 `dsh-totp` 条目与 `sidebar.panellist` 的 `dsh-totp` 条目均为 `active: true`。 |
+| 浏览器人工复核 | 本次未执行新的截图与交互流程；面板视觉、扫码、剪贴板、跨标签页等人工项沿用下方 0.2.0 清单，可在当前 DSH `0.4.0-alpha.1` 页面复核。 |
+
+0.2.1 未改动 `client.js`、密钥库格式、备份格式、面板 ID 或语言命名空间，`dsh-totp-v1` / `dsh-totp` / DS01 / BS01 与 0.2.0 完全兼容。npm 版本的 `publishTimestamp` 仍需在真正发布 0.2.1 后按 [发布指南](PUBLISHING.md) 更新。
+
+## 0.2.0 历史验收记录
 
 2026-12-17，DSH Web `0.3.0-rc.3`。使用公开 RFC 向量、合成账户和临时数据库，未读取真实账户或备份。发布收尾验证时间为 2026-12-21。
 
-## 发布前回归
+### 发布前回归
 
 | 检查项 | 本地结果 |
 |---|---|
@@ -14,7 +35,7 @@
 
 `check:market` 从 `DSH_INSTALL_DIR` 指向的 DSH CLI 安装位置加载索引解析器和搜索模块。测试直接查询本地索引，覆盖品牌、中英文认证词、验证码、二维码、otpauth 和加密备份。实际市场安装还需要可用的 npm 版本和在线索引。
 
-## 密钥库与交互
+### 密钥库与交互
 
 - 使用 `fake-indexeddb` 和 Web Crypto 模拟漏收更新通知。改密、删除、重建后，缓存的旧版本无法解锁或触发备份下载。解密期间替换记录、加密备份期间清除记录均会中止对应操作。
 - 校验原子恢复、并发写入、关闭面板后事务完成的通知、后台页重新可见的检查顺序、手动锁定标记与过期异步结果。浏览器同时阻止广播和存储时，应手动确认所有标签页均已锁定。
@@ -24,7 +45,7 @@
 - 添加账户窗口的任意子页均监听粘贴，只拦截剪贴板图片文件（兼容 `files` 与 `items`），不再误触发 otpauth 链接校验。无效 TOTP 二维码显示专门提示。
 - 照片/截图识别在直接解码失败时对圆点样式二维码做一次灰度和膨胀重试，仅用于选图和粘贴图片（摄像头逐帧仍使用快速路径）；透明图片先铺白底。FIDO/Passkey、HOTP 和迁移码归类为非 TOTP，不显示其载荷。使用合成的圆点 TOTP 二维码与 FIDO 载荷测试，仓库不保存用户图片。
 
-## 浏览器证据及限制
+### 浏览器证据及限制
 
 先前本地构建已验证 DSH 的 `main` 与 `sidebar.panellist` 插槽注册，以及 Chromium 中的 Blob Worker 解码、原生 IndexedDB 持久化和跨标签通知。此次修复后的客户端仍需在已登录的独立测试环境中复核以下流程。自动化回归不覆盖系统权限弹窗和用户实际保存文件的行为。
 
@@ -36,7 +57,7 @@
 - [ ] 在两个标签页测试改密、锁定、清库和后台恢复。核实旧密码不能打开旧库，过期导出不会发起下载。仅使用可丢弃的测试库。
 - [ ] 用独立密码导出，分别确认下载成功和取消的提示。用保存的文件试做合并、锁屏恢复、错误密码和取消操作。
 
-## 公开发布
+### 公开发布
 
 2026-12-21 已完成 `0.2.0` 对外发布与线上验证：
 

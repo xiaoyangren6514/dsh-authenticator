@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import semver from 'semver'
 
 const root = new URL('../', import.meta.url)
 const read = (relative) => readFile(new URL(relative, root), 'utf8')
@@ -17,7 +18,7 @@ test('release manifest identifies the public package and required files', async 
   assert.equal(lock.packages[''].name, pkg.name)
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
-  assert.equal(pkg.version, '0.2.0')
+  assert.equal(pkg.version, '0.2.1')
   assert.equal(pkg.private, undefined)
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.author, 'fly <longquankey@126.com>')
@@ -76,15 +77,24 @@ test('release manifest identifies the public package and required files', async 
       assert.ok(pkg.files.includes(entry), `package files missing ${entry}`)
   }
   assert.equal(new Set(pkg.keywords).size, pkg.keywords.length)
-  assert.equal(pkg.engines.dsh, '^0.3.0-rc.3')
+  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.3 <0.5.0')
   const patch = await read('cordis.patch.yml')
   assert.match(patch, new RegExp(`name: ${pkg.name}`))
   assert.match(patch, /id: dsh-authenticator/)
   assert.match(await read('LICENSE'), /MIT License[\s\S]*Copyright \(c\) 2026 fly\n/)
-  assert.match(await read('CHANGELOG.md'), /## \[0\.2\.0\]/)
+  assert.match(await read('CHANGELOG.md'), /## \[0\.2\.1\]/)
   const workflow = await read('.github/workflows/ci.yml')
   assert.match(workflow, /node-version: \[22, 24\]/)
   assert.match(workflow, /npm test/)
+})
+
+test('DSH compatibility range covers 0.3.x and 0.4.x releases below 0.5.0', async () => {
+  const pkg = await json('package.json')
+  const options = { includePrerelease: true }
+  for (const version of ['0.3.0-rc.3', '0.3.0-rc.5', '0.3.0', '0.4.0-alpha.1', '0.4.0', '0.4.9'])
+    assert.ok(semver.satisfies(version, pkg.engines.dsh, options), version)
+  for (const version of ['0.3.0-rc.2', '0.5.0', '0.5.1', '1.0.0'])
+    assert.ok(!semver.satisfies(version, pkg.engines.dsh, options), version)
 })
 
 test('localized descriptions and plugin detail documents meet DSH metadata rules', async () => {

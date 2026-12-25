@@ -1,4 +1,4 @@
-# Publishing BlueSec Authenticator 0.2.0
+# Publishing BlueSec Authenticator 0.2.1
 
 This guide covers the source release, npm package and optional Discover index.
 Keep the index offline until the exact npm version is available. See the
@@ -9,14 +9,14 @@ Keep the index offline until the exact npm version is available. See the
 | Item | Value |
 |---|---|
 | npm and GitHub repository | `dsh-authenticator` |
-| version | `0.2.0` |
+| version | `0.2.1` |
 | author | `fly <longquankey@126.com>` |
 | license | MIT (`LICENSE`) |
 | homepage / repository | `https://github.com/xiaoyangren6514/dsh-authenticator` |
 | local Git remote `origin` | `git@github.com:xiaoyangren6514/dsh-authenticator.git` |
 | Chinese title | 蓝秒验证器 |
 | English title | BlueSec Authenticator |
-| DSH compatibility | `^0.3.0-rc.3` |
+| DSH compatibility | `>=0.3.0-rc.3 <0.5.0` |
 | marketplace keywords | 31 entries shared by `package.json` and `marketplace/index.json`, including brand names and Chinese search phrases |
 | persistent storage identifiers | package-independent `dsh-totp-v1` IndexedDB, `dsh-totp` panel/locale id, DS01/BS01 envelopes |
 
@@ -57,14 +57,14 @@ Complete the preflight and the browser checklist before tagging a release.
    Limit compatibility claims to standard TOTP enrollment. Enable private
    vulnerability reporting in the repository security settings.
 3. Push the reviewed `main` branch, confirm it is the default, and create
-   and push tag `v0.2.0` at the reviewed commit.
+   and push tag `v0.2.1` at the reviewed commit.
 4. Sign in to npm (`npm login`, then `npm whoami`), publish with
    `npm publish --access public`. The `prepublishOnly` hook runs `npm run check`
    (rebuild and automated tests). Never commit an npm token.
-5. Verify `npm view dsh-authenticator@0.2.0` shows the correct description,
+5. Verify `npm view dsh-authenticator@0.2.1` shows the correct description,
    keywords, license, repository and tarball. Test installing the published
    package from a clean DSH test profile.
-6. Read the actual `0.2.0` timestamp with `npm view dsh-authenticator time --json --registry=https://registry.npmjs.org/`.
+6. Read the actual `0.2.1` timestamp with `npm view dsh-authenticator time --json --registry=https://registry.npmjs.org/`.
    Convert the registry's ISO time to Unix seconds using `Math.floor(Date.parse(iso) / 1000)`.
    Replace the preliminary `publishTimestamp` in `marketplace/index.json` and rerun
    `npm run check:market`. Commit the index update separately. Serve the index
@@ -75,8 +75,8 @@ Complete the preflight and the browser checklist before tagging a release.
 8. For external plugin directories, submit the repository/npm package and the
    copy in [marketplace-listing.md](marketplace-listing.md). Keep the single-image
    DSH detail document. Use synthetic accounts for any additional screenshots.
-9. Create a GitHub release for tag `v0.2.0` and attach the verified
-   `dist/dsh-authenticator-0.2.0.tgz`, `dist/dsh-authenticator-0.2.0.zip` and
+9. Create a GitHub release for tag `v0.2.1` and attach the verified
+   `dist/dsh-authenticator-0.2.1.tgz`, `dist/dsh-authenticator-0.2.1.zip` and
    `dist/SHA256SUMS.txt`.
 
 Discover requires the optional **Custom plugin indexes** bundle and a configured
@@ -86,7 +86,7 @@ source. An npm publication alone does not configure a source for DSH users.
 
 Run from a clean checkout. `check:market` uses `DSH_INSTALL_DIR` from a DSH
 shell or the absolute directory of the installed `@deepseek-ai/dsh` CLI package.
-It uses the search module shipped with DSH `0.3.0-rc.3`. Recheck its location
+It uses the search module shipped with DSH `0.4.0-alpha.1`. Recheck its location
 when upgrading DSH. No account or profile changes are required for this check.
 
 ```sh
@@ -99,12 +99,12 @@ git status --short
 ```
 
 Build the release assets at the tagged commit. Verify that the local tarball's
-SHA-1 matches `npm view dsh-authenticator@0.2.0 dist.shasum` before attaching it.
+SHA-1 matches `npm view dsh-authenticator@0.2.1 dist.shasum` before attaching it.
 
 ```sh
 mkdir -p dist
 npm pack --ignore-scripts --pack-destination dist
-git archive --format=zip --prefix=dsh-authenticator/ -o dist/dsh-authenticator-0.2.0.zip v0.2.0
-sha256sum dist/dsh-authenticator-0.2.0.tgz dist/dsh-authenticator-0.2.0.zip > dist/SHA256SUMS.txt
+git archive --format=zip --prefix=dsh-authenticator/ -o dist/dsh-authenticator-0.2.1.zip v0.2.1
+sha256sum dist/dsh-authenticator-0.2.1.tgz dist/dsh-authenticator-0.2.1.zip > dist/SHA256SUMS.txt
 sha256sum -c dist/SHA256SUMS.txt
 ```

@@ -4,6 +4,17 @@ All notable changes to BlueSec Authenticator (`dsh-authenticator`) are recorded
 here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and releases use [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-25
+
+### Changed
+
+- Support DSH `0.4.0-alpha.1`. The `engines.dsh` requirement is now
+  `>=0.3.0-rc.3 <0.5.0`, covering DSH 0.3.x and 0.4.x with an upper bound
+  below 0.5.0.
+- Verified plugin loading and Client slot registration (`main` and
+  `sidebar.panellist`) on DSH Web `0.4.0-alpha.1`. Vault, backup, panel and
+  locale identifiers are unchanged.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -72,5 +83,6 @@ and releases use [Semantic Versioning](https://semver.org/).
   synchronized manual lock, period-bound clipboard feedback, instant masking,
   URI issuer compatibility and Unicode-aware password checks.
 
+[0.2.1]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.1
 [0.2.0]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.0
 [0.1.0]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.1.0
