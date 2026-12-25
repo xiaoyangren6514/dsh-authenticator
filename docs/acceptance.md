@@ -17,7 +17,26 @@
 | Client 插槽 | 通过已连接页面的 Inspector 确认：`main` 的 `dsh-totp` 条目与 `sidebar.panellist` 的 `dsh-totp` 条目均为 `active: true`。 |
 | 浏览器人工复核 | 本次未执行新的截图与交互流程；面板视觉、扫码、剪贴板、跨标签页等人工项沿用下方 0.2.0 清单，可在当前 DSH `0.4.0-alpha.1` 页面复核。 |
 
-0.2.1 未改动 `client.js`、密钥库格式、备份格式、面板 ID 或语言命名空间，`dsh-totp-v1` / `dsh-totp` / DS01 / BS01 与 0.2.0 完全兼容。npm 版本的 `publishTimestamp` 仍需在真正发布 0.2.1 后按 [发布指南](PUBLISHING.md) 更新。
+0.2.1 未改动 `client.js`、密钥库格式、备份格式、面板 ID 或语言命名空间，`dsh-totp-v1` / `dsh-totp` / DS01 / BS01 与 0.2.0 完全兼容。npm 版本已于 2026-12-25 发布，`publishTimestamp` 已按注册表时间写入市场索引，线上结果见下文。
+
+## 0.2.1 公开发布
+
+2026-12-25 已完成 `0.2.1` 对外发布与线上验证：
+
+| 项目 | 结果 |
+|---|---|
+| npm 包 | [`dsh-authenticator@0.2.1`](https://www.npmjs.com/package/dsh-authenticator/v/0.2.1) |
+| npm 发布时间 | `2026-12-25T00:23:43.838Z`；`publishTimestamp: 1798158223` |
+| npm 发行包 | 18 个文件，`dist.shasum` 为 `9d0565cd655498d53edace5628f7b873b0127f67`；从 npm 下载的 tarball、本地 `dist/dsh-authenticator-0.2.1.tgz` 与 GitHub Release 附件逐字节一致；`latest` 指向 `0.2.1` |
+| 线上安装检查 | 临时目录执行 `npm install dsh-authenticator@0.2.1 --ignore-scripts` 后，Host 入口、Client、图标、双语 locale、详情图与全部导出入口均可加载；`engines.dsh` 为 `>=0.3.0-rc.3 <0.5.0` |
+| Git 标签 | `v0.2.1` 指向 `3e9511b6f4f027b2e5e0e0945eeba708ddcebac5`，与 npm `gitHead` 一致；索引时间戳更新为后续提交 `266120a` |
+| GitHub Release | [`v0.2.1`](https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.1)，附件为 `dsh-authenticator-0.2.1.tgz`、`.zip` 和 `SHA256SUMS.txt`；下载附件与本地文件逐字节一致并通过 SHA-256 校验 |
+| Pages 与市场索引 | [线上索引](https://xiaoyangren6514.github.io/dsh-authenticator/marketplace/index.json) 与仓库逐字节一致；图标字节一致；DSH 官方解析器接受索引，安装目标为 `dsh-authenticator@0.2.1`，`publishTimestamp` 为 `1798158223`，线上搜索命中「蓝秒验证器」 |
+| 发布后回归 | `npm run check` 96 项测试通过；`npm run check:market` 26 个查询全部命中；`npm audit --audit-level=moderate` 无已知漏洞 |
+
+附件 SHA-256：`dsh-authenticator-0.2.1.tgz` 为 `4d38684bf02703c5a079260b65a5b9634b5bffa174424b4f7f4111d6404ced93`，`dsh-authenticator-0.2.1.zip` 为 `da8216b452b6187b38b93aefecbc4e5c9312c75be0250ca5c3896ad656ab62d9`。
+
+已在运行中的 DSH Web `0.4.0-alpha.1` 验证插件加载与 `main` / `sidebar.panellist` 插槽注册；尚未执行完整的浏览器视觉与交互人工验收（面板视觉、扫码、剪贴板、跨标签页等），清单见下文。外部发布顺序和下次发布命令见[发布指南](PUBLISHING.md)。
 
 ## 0.2.0 历史验收记录
 
