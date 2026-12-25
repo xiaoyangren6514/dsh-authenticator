@@ -16,9 +16,8 @@ and points to the npm package `dsh-authenticator@0.2.1` once that version is
 published. For this release:
 
 1. Publish version `0.2.1` to npm as `dsh-authenticator`.
-2. `publishTimestamp` is the actual registry publication time of `0.2.1`.
-   The committed value (`1798157713`, 2026-12-25T00:15:13Z) is a preliminary
-   candidate time; replace it after publication. See the
+2. `publishTimestamp` is the actual registry publication time of `0.2.1`
+   (`1798158223`, 2026-12-25T00:23:43.838Z). See the
    [release guide](../docs/PUBLISHING.md) for the registry query.
 3. From the project root, run `npm run check:market` with `DSH_INSTALL_DIR`
    set to the installed DSH CLI directory. This validates the index, exact
