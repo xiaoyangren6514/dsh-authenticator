@@ -311,6 +311,31 @@ const pairs = {
     '点击验证码即可复制，隐藏时也可复制。圆环显示剩余秒数。',
     'Click a code to copy it, even when hidden. Rings show seconds left.',
   ],
+  defaultMask: ['解锁后默认隐藏验证码（顶栏眼睛只临时改变本次显示）', 'Hide codes by default after unlock (header eye is temporary for this session)'],
+  scopePartial: ['部分备份（仅允许增量合并）', 'Partial backup (merge only)'],
+  scopePartialHelp: [
+    '此文件声明只包含部分账户，不能用来重建或替换完整密钥库。合并时不会删除本地已有账户；请妥善核对缺失数量。',
+    'This file only contains some accounts and cannot rebuild or replace a complete vault. Merging keeps existing local accounts. Review the missing count carefully.',
+  ],
+  scopeVolume: ['分卷备份中的一卷（仅允许增量合并）', 'Single volume of a multi-volume backup (merge only)'],
+  scopeVolumeHelp: [
+    '这是多卷备份中的一卷，不能单独替换或重建完整密钥库。已解锁时可将本卷账户合并到当前密钥库；如需整库恢复，请先使用能收齐全部卷的备份工具。',
+    'This is one volume of a multi-volume backup and cannot replace or rebuild a complete vault by itself. Unlocked, you can merge its accounts into the current vault. For full recovery, first combine every volume in a tool that supports full volume sets.',
+  ],
+  scopeMissingLabel: ['声明缺失账户数', 'Declared missing accounts'],
+  volumeLabel: ['卷序号/总卷数', 'Volume / total volumes'],
+  scopeLockedBlocked: [
+    '这是部分备份或分卷备份，锁屏状态下不能用它替换本地密钥库。请先解锁后在「从备份恢复」中增量合并，或选择完整的单卷备份；若忘记密码，请改用完整备份恢复。',
+    'This is a partial or volume backup and cannot replace the local vault while locked. Unlock first and use Restore backup to merge its accounts, or choose a complete single-volume backup. If you forgot your password, recover from a complete backup.',
+  ],
+  appearanceFallbackNote: [
+    '有 {count} 个账户包含外部图标或自定义显示名称等扩展字段；导入后将使用本地自动图标/名称显示，密钥与算法参数不变。',
+    '{count} account(s) include external icon or custom display-name fields. Local automatic icons and names will be used after import; secrets and algorithm parameters are unchanged.',
+  ],
+  badScope: [
+    '备份范围声明缺失、格式错误或数量不一致，未导入。请核对完整的 .bluesec 备份文件。',
+    'The backup scope declaration is missing, invalid or inconsistent with account counts. Nothing was imported; check the complete .bluesec file.',
+  ],
   clock: [
     '验证码依赖设备时间，若连续验证失败，请开启系统自动校时。',
     'Codes use the device clock. Enable automatic time if verification fails repeatedly.',

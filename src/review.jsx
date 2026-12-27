@@ -138,6 +138,26 @@ export function RestoreReview({ plan, locked, replace, submit, cancel }) {
         {t('verifiedBackup')} · {t('added')} {plan.added} · {t('skipped')} {plan.duplicates} ·{' '}
         {t('variants')} {plan.conflicts}
       </p>
+      {(plan.scope?.kind === 'partial' || plan.scope?.kind === 'volume') && (
+        <div className="bs-scopeNote" data-scope={plan.scope.kind} role="note">
+          <strong>{t(plan.scope.kind === 'partial' ? 'scopePartial' : 'scopeVolume')}</strong>
+          <p>{t(plan.scope.kind === 'partial' ? 'scopePartialHelp' : 'scopeVolumeHelp')}</p>
+          {plan.scope.kind === 'partial' ? (
+            <small>
+              {t('scopeMissingLabel')}: {plan.scope.missingTokens}
+            </small>
+          ) : (
+            <small>
+              {t('volumeLabel')}: {plan.scope.volumeIndex} / {plan.scope.volumeCount}
+            </small>
+          )}
+        </div>
+      )}
+      {plan.notes?.appearanceItems > 0 && (
+        <p className="bs-appearanceNote" role="status">
+          {t('appearanceFallbackNote', { count: plan.notes.appearanceItems })}
+        </p>
+      )}
       {plan.conflicts > 0 && <p>{t('chooseVariant')}</p>}
       {plan.rows.length > 0 ? (
         <div className="bs-preview">

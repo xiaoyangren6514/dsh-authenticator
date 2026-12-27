@@ -144,7 +144,7 @@ export function resolveName(items, candidate, { note, replaceId, verified } = {}
 }
 
 // Never collapse a backup by key until all alternatives have been reviewed.
-export function planRestore(existing, candidates) {
+export function planRestore(existing, candidates, meta = {}) {
   const local = new Map(existing.map((a) => [a.secret, a])),
     groups = new Map()
   let duplicates = 0
@@ -167,13 +167,16 @@ export function planRestore(existing, candidates) {
     group.options.push(row)
   }
   const rows = [...groups.values()].filter((g) => !g.current || g.options.length > 1)
-  return {
+  const plan = {
     existing,
     rows,
     duplicates,
     added: rows.filter((g) => !g.current).length,
     conflicts: rows.filter((g) => g.options.length > 1).length,
   }
+  if (meta.scope) plan.scope = meta.scope
+  if (meta.notes) plan.notes = meta.notes
+  return plan
 }
 
 export function previewRestore(plan, choices) {

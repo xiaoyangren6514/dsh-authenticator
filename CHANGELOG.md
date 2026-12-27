@@ -4,6 +4,46 @@ All notable changes to BlueSec Authenticator (`dsh-authenticator`) are recorded
 here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and releases use [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-27
+
+### Fixed
+
+- Read cross-client BS01 `backupScope` metadata before field validation strips
+  unknown fields. `partial` and single `volume` backups can no longer be presented
+  as complete vault replacements while locked; `prepareRestore` enforces the same
+  guard. Unlocked merges show scope warnings and missing-count/volume metadata,
+  and malformed, misplaced or inconsistent scope declarations fail with a clear
+  `badScope` message. BS01 file reading supports up to 16 MiB (DSH's own local DS01
+  writes and BS01 exports remain capped at 2 MiB).
+- External icon identifiers and cross-client display metadata no longer cause
+  whole-file `badParams` failures or silent appearance changes: they fall back to
+  local automatic icons/names with an explicit preview notice, while secrets,
+  algorithm parameters and counts stay strictly validated.
+- Switching card/compact layout, changing sort order or clicking the header eye no
+  longer forces other unlocked tabs to re-enter their password (`stale`) and lose
+  unsaved dialog drafts. Header eye changes are session-local; **Security and
+  backups** now holds the persistent default-mask toggle. Preference and backup
+  metadata writes send a non-locking `prefs` signal; receivers decrypt IndexedDB
+  with their in-memory session key, verify the lock marker and refresh only when
+  canonical account signatures match, without extending their idle deadline.
+  Account mutations, pin/order changes, password changes and vault replacement or
+  erase keep the existing cross-tab lock behavior. Returning tabs also refresh
+  missed preference-only revisions in place instead of treating them as stale.
+- Add QR decoding watchdogs (6 s for still images, 1.5 s per camera frame), clear
+  timers on every resolution path, and add a Cancel button for in-progress image
+  scans so a hung worker can never leave the scanner busy forever.
+- Tighten the DSH compatibility range from `>=0.3.0-rc.3 <0.5.0` to
+  `>=0.3.0-rc.3 <0.5.0-0`. DSH evaluates ranges with `includePrerelease: true`, under
+  which `<0.5.0` also matched `0.5.0-alpha`/`0.5.0-rc` prereleases.
+
+### Compatibility
+
+- Verified plugin loading and `main` / `sidebar.panellist` registration on DSH Web
+  `0.4.0-rc.1` with Chromium UI flows, and verified the range with DSH's own
+  `evaluatePluginCompatibility` and Discover index/search modules.
+- `dsh-totp-v1`, `dsh-totp` panel/locale IDs, DS01/BS01 envelopes and existing
+  local data shapes are unchanged.
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed
@@ -83,6 +123,7 @@ and releases use [Semantic Versioning](https://semver.org/).
   synchronized manual lock, period-bound clipboard feedback, instant masking,
   URI issuer compatibility and Unicode-aware password checks.
 
+[0.2.2]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.2
 [0.2.1]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.1
 [0.2.0]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.0
 [0.1.0]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.1.0

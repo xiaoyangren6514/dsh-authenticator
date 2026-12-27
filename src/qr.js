@@ -19,11 +19,17 @@ function embeddedWorkerSource() {
   return typeof __QR_WORKER_SOURCE__ === 'string' ? __QR_WORKER_SOURCE__ : ''
 }
 
+export const WORKER_TIMEOUT_MS = 6000
+
 export function createQrDecoder(options = {}) {
   const HostWorker = options.Worker === undefined ? globalThis.Worker : options.Worker
   const HostURL = options.URL === undefined ? globalThis.URL : options.URL
   const HostBlob = options.Blob === undefined ? globalThis.Blob : options.Blob
   const source = options.source === undefined ? embeddedWorkerSource() : options.source
+  const defaultTimeoutMs =
+    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : WORKER_TIMEOUT_MS
   let worker = null
   let objectUrl = null
   let disposed = false
@@ -54,14 +60,19 @@ export function createQrDecoder(options = {}) {
       return null
     }
   }
-  function failWorker() {
+  function clearTimers() {
+    for (const request of pending.values()) clearTimeout(request.timer)
+  }
+  function failWorker(value, useLocal = true) {
     const waiting = [...pending.values()]
+    clearTimers()
     pending.clear()
     retire()
-    for (const request of waiting) request.resolve(localResult(request.image, request.robust))
+    for (const request of waiting) request.resolve(useLocal ? localResult(request.image, request.robust) : value)
   }
   function settle(value) {
     const waiting = [...pending.values()]
+    clearTimers()
     pending.clear()
     for (const request of waiting) request.resolve(value)
   }
@@ -73,6 +84,7 @@ export function createQrDecoder(options = {}) {
         const message = event.data || {}
         const request = pending.get(message.id)
         if (!request) return
+        clearTimeout(request.timer)
         pending.delete(message.id)
         request.resolve(typeof message.text === 'string' ? message.text : null)
       }
@@ -92,17 +104,29 @@ export function createQrDecoder(options = {}) {
     if (disposed) return Promise.resolve(null)
     const robust = options.robust === true
     if (!worker) return Promise.resolve(localResult(image, robust))
-    return new Promise((resolve, reject) => {
+    const timeoutMs =
+      Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : defaultTimeoutMs
+    return new Promise((resolve) => {
       const id = next++
+      let timer = null
       try {
         const buffer = image.data.slice().buffer
-        pending.set(id, { resolve, reject, image, robust })
+        timer = setTimeout(() => {
+          if (pending.has(id)) failWorker()
+        }, timeoutMs)
+        pending.set(id, { resolve, image, robust, timer })
         worker.postMessage({ id, width: image.width, height: image.height, buffer, robust }, [buffer])
       } catch {
+        if (timer) clearTimeout(timer)
         pending.delete(id)
         resolve(localResult(image, robust))
       }
     })
+  }
+  function cancelPending() {
+    if (!pending.size) return false
+    failWorker(null, false)
+    return true
   }
   function dispose() {
     if (disposed) return
@@ -112,6 +136,7 @@ export function createQrDecoder(options = {}) {
   }
   return {
     decode,
+    cancelPending,
     dispose,
     get usesWorker() {
       return Boolean(worker)

@@ -802,6 +802,25 @@
   gap: 6px;
   font-size: 13px;
 }
+.bs-scopeNote {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 38%, var(--line));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, var(--base));
+  color: var(--ink);
+}
+.bs-scopeNote p {
+  color: var(--ink);
+}
+.bs-appearanceNote {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 13px;
+}
 .bs-proof output {
   font:
     600 24px/1.5 ui-monospace,

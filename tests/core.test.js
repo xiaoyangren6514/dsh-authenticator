@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from 'node:
 import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import { Problem, base32, merge, parseURI, secondsLeft, totp, validate } from '../src/otp.js'
-import { MAX, backup, decodeLocal, derive, erase, load, passwordCheck, recover, save, unlock } from '../src/vault.js'
+import { MAX, MAX_BACKUP_READ, backup, decodeLocal, derive, erase, load, passwordCheck, recover, save, unlock } from '../src/vault.js'
 
 // RFC 6238, Appendix B. Base32 encodings of the 20-, 32- and 64-byte ASCII seeds.
 const ten = 'GEZDGNBVGY3TQOJQ'
@@ -254,7 +254,8 @@ test('BS01 authenticates salt, nonce, tag, ciphertext and envelope type', async 
 
 test('recovery rejects invalid containers and validates every authenticated account', async () => {
   assert.equal(MAX, 2 * 1024 * 1024)
-  const oversized = new Uint8Array(MAX + 1)
+  assert.equal(MAX_BACKUP_READ, 16 * 1024 * 1024)
+  const oversized = new Uint8Array(MAX_BACKUP_READ + 1)
   oversized.set(Buffer.from('BS01'))
   for (const invalid of [
     null,

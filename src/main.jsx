@@ -32,7 +32,15 @@ import {
   visibleAccounts,
 } from './accounts.js'
 import { prepareRestore } from './recovery.js'
-import { connectTabs, maskState, notifyChanged, watchVisibility } from './privacy.js'
+import { canReplaceScope } from './backup-scope.js'
+import {
+  connectTabs,
+  maskState,
+  notifyChanged,
+  peerMessageAction,
+  sameAccountSnapshot,
+  watchVisibility,
+} from './privacy.js'
 import { Identity, NameReview, RestoreReview, OrderDialog } from './review.jsx'
 import { preferencesOf, withPreferences } from './preferences.js'
 import { markBackedUp } from './inventory.js'
@@ -140,8 +148,8 @@ function BackupFields() {
   )
 }
 async function readBackup({ file, backup }) {
-  check(file?.size && file.size <= vault.MAX, 'badFile')
-  return vault.readCandidates(new Uint8Array(await file.arrayBuffer()), backup)
+  check(file?.size && file.size <= vault.MAX_BACKUP_READ, 'badFile')
+  return vault.inspectBackupFile(new Uint8Array(await file.arrayBuffer()), backup)
 }
 function download(bytes) {
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
@@ -189,10 +197,18 @@ function Gate({ existing, submit, open, busy, error }) {
   )
 }
 
-function Settings({ data, save, open }) {
+function Settings({ data, save, open, onDefaultMask }) {
   const t = useT()
   return (
     <>
+      <label className="bs-choice">
+        <input
+          type="checkbox"
+          checked={data.masked}
+          onChange={(e) => onDefaultMask(e.target.checked)}
+        />
+        <span>{t('defaultMask')}</span>
+      </label>
       <label>
         {t('idle')}
         <select value={data.idle} onChange={(e) => save({ ...data, idle: Number(e.target.value) })}>
@@ -244,7 +260,11 @@ function App({ locale, sessions }) {
     timeout = useRef(),
     search = useRef()
   const panel = useRef(),
-    data = session?.data
+    data = session?.data,
+    stateRef = useRef(),
+    pendingPrefs = useRef(false),
+    refreshingPrefs = useRef(false)
+  stateRef.current = { session, record, modal, busy }
   const [mask, dispatchMask] = useReducer(maskState, { hidden: true, pending: false })
   const [plan, setPlan] = useState(null)
   const labels = useMemo(() => badges(data?.items || []), [data?.items])
@@ -359,8 +379,62 @@ function App({ locale, sessions }) {
       await showGate(e instanceof Problem ? e.message : 'storage')
     }
   }, [sessions, showGate])
+  const refreshFromPeer = useCallback(async () => {
+    const snap = stateRef.current
+    if (!snap.session || !snap.record) return true
+    if (working.current || snap.busy || snap.modal === 'preview') {
+      pendingPrefs.current = true
+      return false
+    }
+    if (refreshingPrefs.current) {
+      pendingPrefs.current = true
+      return false
+    }
+    const id = epoch.current,
+      base = snap.session
+    refreshingPrefs.current = true
+    try {
+      const latest = await vault.load()
+      if (epoch.current !== id || stateRef.current.session !== base) return false
+      if (!latest) throw new Problem('stale')
+      if (latest.revision === stateRef.current.record?.revision) return true
+      const fresh = await vault.decodeWithKeys(latest, base.keys)
+      const current = stateRef.current
+      if (epoch.current !== id || current.session !== base) return false
+      if (channel.current?.missedLock()) throw new Problem('remoteLock')
+      // Never apply a non-account message to a stale item set. Account changes keep R0 lock semantics.
+      if (!sameAccountSnapshot(base.data, fresh.data)) {
+        if (current.modal) {
+          pendingPrefs.current = true
+          return false
+        }
+        throw new Problem('stale')
+      }
+      if (working.current || current.busy || current.modal === 'preview') {
+        pendingPrefs.current = true
+        return false
+      }
+      setRecord({ revision: latest.revision })
+      setSession((prev) => (prev === base ? { ...prev, data: fresh.data } : prev))
+      sessions.update(fresh.data, latest.revision)
+      return true
+    } finally {
+      refreshingPrefs.current = false
+    }
+  }, [sessions])
+  const requestPeerRefresh = useCallback(() => {
+    refreshFromPeer().catch((e) => {
+      const message = e instanceof Problem ? e.message : 'storage'
+      if (['stale', 'storage', 'remoteLock'].includes(message)) void lock(message)
+    })
+  }, [lock, refreshFromPeer])
   useEffect(() => {
-    channel.current = connectTabs(window, (kind) => lock(kind === 'lock' ? 'remoteLock' : 'stale'))
+    channel.current = connectTabs(window, (kind) => {
+      const action = peerMessageAction(kind)
+      if (action === 'lock') void lock('remoteLock')
+      else if (action === 'stale') void lock('stale')
+      else if (action === 'refresh') requestPeerRefresh()
+    })
     const hide = () => lock()
     window.addEventListener('pagehide', hide)
     resume()
@@ -370,20 +444,22 @@ function App({ locale, sessions }) {
       clearTimeout(timeout.current)
       window.removeEventListener('pagehide', hide)
     }
-  }, [lock, resume])
+  }, [lock, resume, requestPeerRefresh])
   useLayoutEffect(() => {
     if (!loaded) return
-    const root = panel.current.closest('.bs-root')
+    const root = panel.current?.closest('.bs-root')
+    if (!root) return
     return watchVisibility(
       document,
       root,
       async () => {
-        await vault.requireCurrent(record)
         check(!channel.current?.missedLock(), 'remoteLock')
+        const ok = await refreshFromPeer()
+        check(ok, 'stale')
       },
       (error) => lock(error instanceof Problem ? error.message : 'storage'),
     )
-  }, [loaded, record, lock])
+  }, [loaded, lock, refreshFromPeer])
   useEffect(() => {
     if (!data && !plan) return
     const expired = () =>
@@ -418,10 +494,15 @@ function App({ locale, sessions }) {
     if (data) panel.current?.focus({ preventScroll: true })
   }, [!!data])
   useEffect(() => {
-    if (!data || !mask.pending || busy || working.current) return
-    dispatchMask({ type: 'writing' })
-    if (data.masked !== mask.hidden) save({ ...data, masked: mask.hidden }, true)
-  }, [data, mask, busy])
+    // Temporary reveal state lives only in this page. Persisted default changes go through Settings.
+    if (mask.pending) dispatchMask({ type: 'writing' })
+  }, [mask.pending])
+  useEffect(() => {
+    if (!modal && !busy && pendingPrefs.current && data) {
+      pendingPrefs.current = false
+      requestPeerRefresh()
+    }
+  }, [modal, busy, data, requestPeerRefresh])
 
   async function perform(fn) {
     if (working.current) return
@@ -454,10 +535,10 @@ function App({ locale, sessions }) {
     open()
     resetFilter()
   }
-  async function commit(alive, next, keys, message, stay = false) {
+  async function commit(alive, next, keys, message, stay = false, notify = 'changed') {
     if (!alive()) return
     const saved = await vault.save(record, next, keys)
-    notifyChanged(window, channel.current)
+    notifyChanged(window, channel.current, notify)
     if (!alive()) return
     setRecord({ revision: saved.revision })
     if (!session) enter(keys, next, saved.revision)
@@ -468,18 +549,29 @@ function App({ locale, sessions }) {
     }
     if (message) notice(message)
   }
-  function save(next, stay = false) {
+  function save(next, stay = false, notify = 'changed') {
     perform((alive) =>
-      commit(alive, { ...next, masked: mask.hidden }, session.keys, stay ? '' : t('done'), stay),
+      commit(
+        alive,
+        { ...next, masked: next.masked ?? mask.hidden },
+        session.keys,
+        stay ? '' : t('done'),
+        stay,
+        notify,
+      ),
     )
   }
   function changeLayout(next) {
     if (next === layout) return
-    save(withPreferences(data, { layout: next }), true)
+    save(withPreferences(data, { layout: next }), true, 'prefs')
   }
   function changeSort(next) {
     if (next === sort) return
-    save(withPreferences(data, { sort: next }), true)
+    save(withPreferences(data, { sort: next }), true, 'prefs')
+  }
+  function changeDefaultMask(hidden) {
+    dispatchMask({ type: 'init', hidden })
+    if (data && hidden !== data.masked) save({ ...data, masked: hidden }, true, 'prefs')
   }
   function saveOrder(nextItems) {
     perform(async (alive) => {
@@ -516,10 +608,16 @@ function App({ locale, sessions }) {
         notifyChanged(window, channel.current)
         if (alive()) lock()
       } else if (modal === 'restore') {
-        const list = await readBackup(values)
+        const inspected = await readBackup(values)
         if (!alive()) return
+        check(!!session || canReplaceScope(inspected.scope), 'scopeLockedBlocked')
         last.current = Date.now()
-        setPlan(planRestore(data?.items || [], list))
+        setPlan(
+          planRestore(data?.items || [], inspected.items, {
+            scope: inspected.scope,
+            notes: inspected.notes,
+          }),
+        )
         open('preview')
       } else if (modal === 'export') {
         await vault.exportBackup(record, values, alive, (bytes) => {
@@ -527,8 +625,8 @@ function App({ locale, sessions }) {
           download(bytes)
         })
         if (!alive()) return
-        const next = markBackedUp(withPreferences({ ...data, masked: mask.hidden }, {}), Date.now())
-        await commit(alive, next, session.keys, t('exported'), true)
+        const next = markBackedUp(withPreferences({ ...data }, {}), Date.now())
+        await commit(alive, next, session.keys, t('exported'), true, 'prefs')
         if (alive()) open()
       } else if (modal === 'change') {
         vault.passwordCheck(password, repeat)
@@ -783,7 +881,12 @@ function App({ locale, sessions }) {
       {modal && (
         <Modal key={modal} title={t(modal)} close={() => open()} busy={busy}>
           {modal === 'settings' && (
-            <Settings data={data} save={(next) => save(next, true)} open={open} />
+            <Settings
+              data={data}
+              save={(next) => save(next, true)}
+              open={open}
+              onDefaultMask={changeDefaultMask}
+            />
           )}
           {['edit', 'add'].includes(modal) && (
             <Editor
@@ -811,7 +914,7 @@ function App({ locale, sessions }) {
             <RestoreReview
               plan={plan}
               locked={!session}
-              replace={!!record && !session}
+              replace={!!record && !session && canReplaceScope(plan.scope)}
               submit={restore}
               cancel={() => open()}
             />

@@ -11,13 +11,14 @@ The live source URL for the documented repository is:
 https://xiaoyangren6514.github.io/dsh-authenticator/marketplace/index.json
 ```
 
-It is served by GitHub Pages from `main` (`/` path, `marketplace/` directory)
-and points to the published npm package `dsh-authenticator@0.2.1`. For a new
-release:
+It is served by GitHub Pages from `main` (`/` path, `marketplace/` directory).
+Keep it pointing to the latest published npm package; do not update the `main`
+index to a staging version before that exact npm version is available. For
+`0.2.2`:
 
-1. Publish version `0.2.1` to npm as `dsh-authenticator`.
-2. `publishTimestamp` is the actual registry publication time of `0.2.1`
-   (`1798158223`, 2026-12-25T00:23:43.838Z). See the
+1. Publish version `0.2.2` to npm as `dsh-authenticator`.
+2. `publishTimestamp` is the actual registry publication time of `0.2.2`.
+   Replace the preliminary staging timestamp with the registry time. See the
    [release guide](../docs/PUBLISHING.md) for the registry query.
 3. From the project root, run `npm run check:market` with `DSH_INSTALL_DIR`
    set to the installed DSH CLI directory. This validates the index, exact

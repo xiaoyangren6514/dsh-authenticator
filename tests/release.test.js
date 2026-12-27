@@ -18,7 +18,7 @@ test('release manifest identifies the public package and required files', async 
   assert.equal(lock.packages[''].name, pkg.name)
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
-  assert.equal(pkg.version, '0.2.1')
+  assert.equal(pkg.version, '0.2.2')
   assert.equal(pkg.private, undefined)
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.author, 'fly <longquankey@126.com>')
@@ -77,24 +77,58 @@ test('release manifest identifies the public package and required files', async 
       assert.ok(pkg.files.includes(entry), `package files missing ${entry}`)
   }
   assert.equal(new Set(pkg.keywords).size, pkg.keywords.length)
-  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.3 <0.5.0')
+  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.3 <0.5.0-0')
   const patch = await read('cordis.patch.yml')
   assert.match(patch, new RegExp(`name: ${pkg.name}`))
   assert.match(patch, /id: dsh-authenticator/)
   assert.match(await read('LICENSE'), /MIT License[\s\S]*Copyright \(c\) 2026 fly\n/)
-  assert.match(await read('CHANGELOG.md'), /## \[0\.2\.1\]/)
+  assert.match(await read('CHANGELOG.md'), /## \[0\.2\.2\]/)
   const workflow = await read('.github/workflows/ci.yml')
   assert.match(workflow, /node-version: \[22, 24\]/)
   assert.match(workflow, /npm test/)
 })
 
-test('DSH compatibility range covers 0.3.x and 0.4.x releases below 0.5.0', async () => {
+test('DSH compatibility range covers 0.3.x and 0.4.x prereleases but excludes all 0.5.0 prereleases', async () => {
   const pkg = await json('package.json')
   const options = { includePrerelease: true }
-  for (const version of ['0.3.0-rc.3', '0.3.0-rc.5', '0.3.0', '0.4.0-alpha.1', '0.4.0', '0.4.9'])
+  for (const version of [
+    '0.3.0-rc.3',
+    '0.3.0-rc.5',
+    '0.3.0',
+    '0.4.0-alpha.1',
+    '0.4.0-beta.1',
+    '0.4.0-rc.1',
+    '0.4.0',
+    '0.4.9',
+  ])
     assert.ok(semver.satisfies(version, pkg.engines.dsh, options), version)
-  for (const version of ['0.3.0-rc.2', '0.5.0', '0.5.1', '1.0.0'])
+  for (const version of [
+    '0.3.0-rc.2',
+    '0.5.0-alpha.1',
+    '0.5.0-beta.1',
+    '0.5.0-rc.1',
+    '0.5.0',
+    '0.5.1',
+    '1.0.0',
+  ])
     assert.ok(!semver.satisfies(version, pkg.engines.dsh, options), version)
+})
+
+test('installed DSH compatibility evaluator agrees with the declared range', {
+  skip: !process.env.DSH_INSTALL_DIR,
+}, async () => {
+  const { createRequire } = await import('node:module')
+  const { pathToFileURL } = await import('node:url')
+  const path = await import('node:path')
+  const dsh = createRequire(path.resolve(process.env.DSH_INSTALL_DIR, 'package.json'))
+  const { evaluatePluginCompatibility } = await import(
+    pathToFileURL(dsh.resolve('@deepseek-ai/dsh-app-boot')).href
+  )
+  const pkg = await json('package.json')
+  for (const runtime of ['0.3.0-rc.3', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0'])
+    assert.equal(evaluatePluginCompatibility(pkg, {}, runtime), undefined, runtime)
+  for (const runtime of ['0.5.0-alpha.1', '0.5.0-rc.1', '0.5.0'])
+    assert.ok(evaluatePluginCompatibility(pkg, {}, runtime)?.requirements['engines.dsh'], runtime)
 })
 
 test('localized descriptions and plugin detail documents meet DSH metadata rules', async () => {

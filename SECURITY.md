@@ -33,8 +33,12 @@ model, but reports about bypassing the documented boundaries are welcome.
   written to storage. Returning panels still verify the vault revision and
   lock marker before showing accounts.
 - Unlock, password changes and export check the live IndexedDB revision. Tabs
-  signal a manual lock and store a random lock marker when permitted. Both
-  mechanisms can be limited by the browser. Check all tabs on shared devices.
+  signal a manual lock and store a random lock marker when permitted. Non-account
+  preference notifications only prompt the receiver to re-read and decrypt
+  IndexedDB itself; they apply only when the manual lock marker is unchanged and
+  canonical account contents match, and never extend the local idle timer.
+  Account mutations and key/password changes still invalidate peer sessions.
+  Both mechanisms can be limited by the browser. Check all tabs on shared devices.
   Changing a vault password cannot revoke existing backups or copied data.
 - A DSH plugin runs in the same browser origin as other web content allowed by
   the host. Do not enter production secrets into an untrusted DSH deployment.

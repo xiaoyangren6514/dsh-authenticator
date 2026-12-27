@@ -1,10 +1,12 @@
 import { check, merge, Problem, validate } from './otp.js'
-import { LAYOUTS, SORTS } from './catalog.js'
+import { ACCOUNT_ICONS, LAYOUTS, SORTS } from './catalog.js'
+import { inspectScope } from './backup-scope.js'
 
 const encoder = new TextEncoder()
 const BACKUP = encoder.encode('BS01'),
   LOCAL = encoder.encode('DS01')
 export const MAX = 2 * 1024 * 1024
+export const MAX_BACKUP_READ = 16 * 1024 * 1024
 export const idleOptions = [1, 5, 15, 30]
 export const empty = { items: [], idle: 5, masked: true }
 export const MIN_PASSWORD = 6
@@ -72,11 +74,11 @@ async function seal(value, { key, salt }, magic) {
   }
 }
 
-async function unseal(bytes, password, magic) {
+async function unseal(bytes, password, magic, maxBytes = MAX) {
   check(
     bytes instanceof Uint8Array &&
       bytes.length > 48 &&
-      bytes.length <= MAX &&
+      bytes.length <= maxBytes &&
       magic.every((v, i) => bytes[i] === v),
     'badFile',
   )
@@ -107,20 +109,45 @@ export async function backup(items, password) {
   return seal(items, await derive(password), BACKUP)
 }
 async function readBackup(bytes, password) {
-  const { value } = await unseal(bytes, password, BACKUP)
+  const { value } = await unseal(bytes, password, BACKUP, MAX_BACKUP_READ)
   check(Array.isArray(value) && value.length, 'badFile')
   return value
 }
+export async function inspectBackupFile(bytes, password) {
+  const raw = await readBackup(bytes, password),
+    scope = inspectScope(raw),
+    candidates = []
+  let appearanceItems = 0,
+    displayNames = 0
+  for (const item of raw) {
+    check(item && typeof item === 'object' && !Array.isArray(item), 'badFile')
+    const next = { ...item }
+    let externalAppearance = false
+    // Cross-client icon identifiers and DSH geometry icon ids share a field name but not semantics.
+    // Fall back to local automatic appearance and disclose the count in preview instead of failing secrets.
+    if (typeof next.icon === 'string' && next.icon && !ACCOUNT_ICONS.includes(next.icon)) {
+      delete next.icon
+      externalAppearance = true
+    }
+    if (typeof next.displayName === 'string' && next.displayName.trim()) {
+      displayNames++
+      externalAppearance = true
+    }
+    if ((typeof next.brandIcon === 'string' && next.brandIcon) || (typeof next.color === 'string' && next.color)) {
+      externalAppearance = true
+    }
+    if (externalAppearance) appearanceItems++
+    candidates.push({ ...validate(next), id: crypto.randomUUID() })
+  }
+  return { items: candidates, scope, notes: { appearanceItems, displayNames } }
+}
 export async function readCandidates(bytes, password) {
-  const items = await readBackup(bytes, password)
-  return items.map((item) => ({ ...validate(item), id: crypto.randomUUID() }))
+  return (await inspectBackupFile(bytes, password)).items
 }
 export async function recover(bytes, password) {
   return merge([], await readBackup(bytes, password))
 }
-// Envelope codec for format validation. Interactive operations must use unlock().
-export async function decodeLocal(record, password) {
-  const { keys, value } = await unseal(record.bytes, password, LOCAL)
+function dataFromPayload(value) {
   check(
     Array.isArray(value?.items) && idleOptions.includes(value.idle) && typeof value.masked === 'boolean',
     'badFile',
@@ -148,7 +175,53 @@ export async function decodeLocal(record, password) {
   for (const key of ['layout', 'sort', 'lastBackupAt', 'backupSignature']) {
     if (value[key] !== undefined) data[key] = value[key]
   }
-  return { keys, data }
+  return data
+}
+
+// Envelope codec for format validation. Interactive operations must use unlock().
+export async function decodeLocal(record, password) {
+  const { keys, value } = await unseal(record.bytes, password, LOCAL)
+  return { keys, data: dataFromPayload(value) }
+}
+
+// Re-open a newer record with the already-unlocked key. Same salt + GCM tag proves the key was not rotated.
+export async function decodeWithKeys(record, keys) {
+  const bytes = record?.bytes,
+    salt = keys?.salt
+  check(
+    bytes instanceof Uint8Array &&
+      bytes.length > 48 &&
+      bytes.length <= MAX &&
+      LOCAL.every((v, i) => bytes[i] === v) &&
+      salt instanceof Uint8Array &&
+      salt.length === 16 &&
+      keys?.key,
+    'stale',
+  )
+  for (let i = 0; i < 16; i++) check(bytes[4 + i] === salt[i], 'stale')
+  const body = new Uint8Array(bytes.length - 32)
+  body.set(bytes.subarray(48))
+  body.set(bytes.subarray(32, 48), body.length - 16)
+  let plain, value
+  try {
+    plain = new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: bytes.slice(20, 32), additionalData: LOCAL },
+        keys.key,
+        body,
+      ),
+    )
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain))
+  } catch {
+    throw new Problem('stale')
+  } finally {
+    plain?.fill(0)
+  }
+  try {
+    return { data: dataFromPayload(value) }
+  } catch {
+    throw new Problem('stale')
+  }
 }
 
 // Compare the revision and replace the single ciphertext in one read/write transaction.

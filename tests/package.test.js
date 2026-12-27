@@ -7,7 +7,7 @@ const text = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8')
 test('built client, manifest, patch and locale resources agree', async () => {
   const pkg = JSON.parse(await text('package.json'))
   const lock = JSON.parse(await text('package-lock.json'))
-  assert.equal(pkg.version, '0.2.1')
+  assert.equal(pkg.version, '0.2.2')
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
   assert.deepEqual(lock.packages[''].engines, pkg.engines)
@@ -23,6 +23,19 @@ test('built client, manifest, patch and locale resources agree', async () => {
     assert.ok(meta.description)
     assert.ok(messages[lang].qrNotTotp)
     assert.ok(messages[lang].passkeyQr)
+    for (const key of [
+      'defaultMask',
+      'scopePartial',
+      'scopePartialHelp',
+      'scopeVolume',
+      'scopeVolumeHelp',
+      'scopeMissingLabel',
+      'volumeLabel',
+      'scopeLockedBlocked',
+      'appearanceFallbackNote',
+      'badScope',
+    ])
+      assert.ok(messages[lang][key], `${lang}/${key}`)
     assert.ok(Object.values(messages[lang]).every(Boolean))
     for (const file of [
       'main.jsx',
@@ -33,6 +46,8 @@ test('built client, manifest, patch and locale resources agree', async () => {
       'feedback.js',
       'otp.js',
       'vault.js',
+      'backup-scope.js',
+      'recovery.js',
     ]) {
       const code = await text('src/' + file)
       for (const [, key] of code.matchAll(/\b(?:t|report|Problem)\(\s*['"](\w+)['"]/g))

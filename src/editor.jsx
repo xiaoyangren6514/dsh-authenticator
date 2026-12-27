@@ -33,8 +33,20 @@ function Scanner({ accept, report, pastedFile, onPasted }) {
     [camera, setCamera] = useState(false),
     [working, setWorking] = useState(false)
   const callbacks = useRef({ accept, report }),
-    live = useRef(false)
+    live = useRef(false),
+    run = useRef(0),
+    workingRef = useRef(false)
   callbacks.current = { accept, report }
+  function setWork(next) {
+    workingRef.current = next
+    if (live.current) setWorking(next)
+  }
+  function cancelRead() {
+    run.current++
+    decoder.current?.cancelPending()
+    report('')
+    setWork(false)
+  }
   useEffect(() => {
     decoder.current = createQrDecoder()
     return () => {
@@ -49,8 +61,9 @@ function Scanner({ accept, report, pastedFile, onPasted }) {
     }
   }, [])
   async function read(file) {
-    if (!file || working) return
-    setWorking(true)
+    if (!file || workingRef.current) return
+    const id = ++run.current
+    setWork(true)
     report('')
     let image
     try {
@@ -59,19 +72,19 @@ function Scanner({ accept, report, pastedFile, onPasted }) {
         'badImage',
       )
       image = await createImageBitmap(file)
-      if (!live.current) return
+      if (!live.current || id !== run.current) return
       const pixels = readImagePixels(image, image.width, image.height)
       image.close()
       image = null
-      const value = await decoder.current?.decode(pixels, { robust: true })
-      if (!live.current) return
+      const value = await decoder.current?.decode(pixels, { robust: true, timeoutMs: 6000 })
+      if (!live.current || id !== run.current) return
       check(value, 'unreadable')
       accept(value)
     } catch (e) {
-      if (live.current) report(e instanceof Problem ? e.message : 'unreadable')
+      if (live.current && id === run.current) report(e instanceof Problem ? e.message : 'unreadable')
     } finally {
       image?.close()
-      if (live.current) setWorking(false)
+      if (live.current && id === run.current) setWork(false)
     }
   }
   useEffect(() => {
@@ -111,7 +124,7 @@ function Scanner({ accept, report, pastedFile, onPasted }) {
           let text = null
           if (v.readyState >= 2 && v.videoWidth > 0) {
             const pixels = readImagePixels(v, v.videoWidth, v.videoHeight)
-            text = await decoder.current?.decode(pixels)
+            text = await decoder.current?.decode(pixels, { timeoutMs: 1500 })
             if (closed) return
           }
           if (text) {
@@ -167,7 +180,14 @@ function Scanner({ accept, report, pastedFile, onPasted }) {
             {t(working ? 'busy' : 'drop')}
             <small>{t('imgHint')}</small>
           </label>
-          {working && <progress />}
+          {working && (
+            <div className="bs-line">
+              <progress aria-label={t('busy')} />
+              <button type="button" onClick={cancelRead}>
+                {t('cancel')}
+              </button>
+            </div>
+          )}
         </>
       )}
       <button

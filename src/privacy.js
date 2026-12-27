@@ -1,3 +1,17 @@
+import { signatureOf } from './inventory.js'
+
+export function peerMessageAction(kind) {
+  if (kind === 'lock') return 'lock'
+  if (kind === 'prefs') return 'refresh'
+  if (kind === 'changed') return 'stale'
+  return 'ignore'
+}
+
+// Safe to apply a newer snapshot without disturbing drafts only when canonical accounts are unchanged.
+export function sameAccountSnapshot(first, second) {
+  return Boolean(first && second) && signatureOf(first.items) === signatureOf(second.items)
+}
+
 // Keep a random marker independent of vault writes so a suspended tab can
 // detect a missed manual lock. Storage may be blocked even when the bus works.
 export function connectTabs(host, receive, name = 'dsh-totp') {
@@ -36,7 +50,7 @@ export function connectTabs(host, receive, name = 'dsh-totp') {
 // Only control messages cross tabs. Never echo a received lock back to peers.
 function openChannel(host, receive, name) {
   const dispatch = (kind) => {
-    if (kind === 'lock' || kind === 'changed') receive(kind)
+    if (kind === 'lock' || kind === 'changed' || kind === 'prefs') receive(kind)
   }
   try {
     const bus = new host.BroadcastChannel(name)
@@ -71,11 +85,12 @@ function openChannel(host, receive, name) {
 }
 
 // A transaction can finish after its panel has unmounted and closed the bus.
-export function notifyChanged(host, channel) {
-  if (channel && channel.send('changed') !== false) return
+export function notifyChanged(host, channel, kind = 'changed') {
+  const message = kind === 'prefs' ? 'prefs' : 'changed'
+  if (channel && channel.send(message) !== false) return
   const temporary = connectTabs(host, () => {})
   try {
-    temporary.send('changed')
+    temporary.send(message)
   } finally {
     temporary.close()
   }

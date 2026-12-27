@@ -53,5 +53,13 @@ export function createSessionStore({ now = Date.now, schedule = setTimeout, canc
     arm()
   }
 
-  return { remember, get, touch, clear }
+  // Refresh committed vault data without treating peer activity as local user activity.
+  function update(data, revision) {
+    if (!current) return false
+    current.data = data
+    current.revision = revision
+    return true
+  }
+
+  return { remember, get, touch, update, clear }
 }

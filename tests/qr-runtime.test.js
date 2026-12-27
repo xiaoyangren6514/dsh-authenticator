@@ -173,3 +173,46 @@ test('worker protocol carries the robust flag and uses it when the worker fails'
   assert.equal(await local.decode(blankImage(), { robust: true }), null)
   local.dispose()
 })
+
+test('an unresponsive worker times out, terminates and falls back to local decoding', async () => {
+  const { decoder, events } = harness()
+  const payload = 'otpauth://totp/Watchdog?secret=GEZDGNBVGY3TQOJQ'
+  const worker = FakeWorker.current
+  const result = await decoder.decode(textImage(payload), { timeoutMs: 20 })
+  assert.equal(result, payload)
+  assert.equal(worker.terminated, true)
+  assert.equal(decoder.usesWorker, false)
+  assert.deepEqual(events.filter(([kind]) => kind === 'revoke'), [['revoke', 'blob:qr-test']])
+  // Subsequent decodes use local fallback without scheduling another worker stall.
+  assert.equal(await decoder.decode(textImage(payload)), payload)
+  decoder.dispose()
+})
+
+test('a normal worker reply clears its timeout so a late timer cannot retire a healthy worker', async () => {
+  const { decoder, events } = harness()
+  const worker = FakeWorker.current
+  const pending = decoder.decode(blankImage(), { timeoutMs: 25 })
+  worker.reply({ id: worker.posts[0].message.id, text: 'ok' })
+  assert.equal(await pending, 'ok')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(worker.terminated, false)
+  assert.equal(decoder.usesWorker, true)
+  assert.equal(events.filter(([kind]) => kind === 'revoke').length, 0)
+  decoder.dispose()
+})
+
+test('cancelPending clears timers and resolves waiting work immediately while decoder stays usable', async () => {
+  const { decoder } = harness()
+  const payload = 'otpauth://totp/AfterCancel?secret=GEZDGNBVGY3TQOJQ'
+  const worker = FakeWorker.current
+  const pending = decoder.decode(textImage(payload), { timeoutMs: 6000 })
+  assert.equal(decoder.cancelPending(), true)
+  assert.equal(decoder.cancelPending(), false)
+  assert.equal(await pending, null)
+  assert.equal(worker.terminated, true)
+  assert.equal(decoder.usesWorker, false)
+  // Cancelled requests never resolve again and their 6s timers are gone; local decode works at once.
+  assert.equal(await decoder.decode(textImage(payload)), payload)
+  decoder.dispose()
+  assert.equal(await decoder.decode(textImage(payload)), null)
+})

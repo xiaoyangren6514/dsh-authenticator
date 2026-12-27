@@ -1,8 +1,71 @@
-# 蓝秒验证器 0.2.1 验收记录
+# 蓝秒验证器验收记录
+
+## 0.2.2 R0 热修与 DSH `0.4.0-rc.1` 适配验收（2026-12-27）
+
+本次在 `0.2.2` 分支开发。仓库根目录沿用包名 `dsh-authenticator`，IndexedDB `dsh-totp-v1`、面板与 locale ID `dsh-totp`、DS01/BS01 外层格式均未改变。所有浏览器验证使用合成密钥、临时密码和全新临时 `DSH_HOME`，未读取真实账户、真实密钥库或用户备份，临时实例与目录在验证后已删除。
+
+### 与 DSH `0.4.0-rc.1` 的适配审计结论
+
+| 检查项 | 核对结果 |
+|---|---|
+| 运行版本与 engines 语义 | 现场 DSH CLI 为 `0.4.0-rc.1`；`dsh-app-boot/src/plugin-compatibility.ts` 使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。原范围 `>=0.3.0-rc.3 <0.5.0` 实测会把 `0.5.0-alpha.1`、`0.5.0-rc.1` 判为兼容（`true`）。0.2.2 改为 `>=0.3.0-rc.3 <0.5.0-0` 修复该边界。 |
+| DSH 官方兼容性求值器 | 直接调用已安装 DSH `0.4.0-rc.1` 的 `evaluatePluginCompatibility`：`0.3.0-rc.3`、`0.4.0-alpha.1`、`0.4.0-rc.1`、`0.4.0` 返回 `undefined`（无问题）；`0.5.0-alpha.1`、`0.5.0-rc.1`、`0.5.0` 均返回 `engines.dsh` 不满足。对应测试在设置 `DSH_INSTALL_DIR` 时纳入 `npm test`，无跳过执行。 |
+| 客户端服务与插槽签名 | 对照 rc.1 安装包的 `src` 与 `.d.ts` 类型及真实浏览器加载结果：`ctx.slots.inject`（DSH 自带 locale 代码在 rc.1 同样调用）、`ctx.locale.register(ns, { zh, en })`（rc.1 `LocaleRuntime` 第 404 行两参数重载）、`ctx.locale.bind/subscribe/getSnapshot`（snapshot `.active`）、`SlotLabel` 的 thunk 形式（`string \| (() => string)`）、`main` 插槽的 `usePanelInfo`（`GlobalStandardProps`）、`sidebar.panellist` 的 `{ size, active }` owner props 均兼容。 |
+| 升级指南相关项 | `0.4.0-alpha.2` 的 `timer -> std:timer` 不影响本插件（只注入 `slots` 与 `locale`，使用原生 `setTimeout`/`setInterval`）；`client-commands`、`input-trigger`、`workspace-client-environments` 均不在本插件注入或使用的接口内。rc.1 包内 `docs/upgrade-guide` 目录只收录到 `v0.4.0-alpha.3`，因此直接核对 rc.1 安装包接口源码并在真实浏览器运行验证。 |
+| 市场索引检查脚本 | `npm run check:market` 直接指向 `0.4.0-rc.1` 安装目录运行通过：官方 `parseMarketIndex`、`marketInstallTarget` 和 `MarketSearch` 接受索引并命中全部 26 个搜索词。 |
+
+### 0.2.2 修复与自动化验证
+
+| 项目 | 结果 |
+|---|---|
+| `backupScope` 跨端范围护栏 | 新增 `src/backup-scope.js`，在 `validate` 白名单剥离字段前校验 `backupScope`（规则对齐蓝秒 `validateScope` 的 `full` / `partial` / `volume` 数量与分卷不变式，且拒绝首行无 scope 而行内后续出现冲突 scope）。锁屏恢复遇到 `partial` 或 `volume` 在打开预览前拒绝，`prepareRestore` 内层再次拦截；解锁后增量合并保留本地账户并显示范围提示。BS01 读取上限独立为 16 MiB（`MAX_BACKUP_READ`），本地 DS01 写入仍为 2 MiB。 |
+| 外部字段防误判 | 外部 `icon` 标识、`brandIcon`、`displayName`、`color` 映射为本地自动外观并在预览给出带数量的 `appearanceFallbackNote`；密钥、算法/位数/周期、名称与 Bidi 控制字符约束不放宽。 |
+| 跨标签页误锁修复 | 顶栏眼睛改为当前页面会话内存态，不写 IndexedDB；「安全与备份」新增「解锁后默认隐藏验证码」持久项。布局、排序、默认遮挡和备份导出元数据写入通过 `notify='prefs'` 广播；接收端用当前会话 AES key 调用新增的 `vault.decodeWithKeys` 重开最新密文（校验 salt 未变、GCM 标签与手动锁标记），仅在账户内容签名 `sameAccountSnapshot` 一致时原子更新 revision 与数据。`session.update` 只更新缓存数据不触碰 `touched`，不延长本地闲置锁定。账户内容、置顶/顺序、改密、清库仍按原行为锁定其他页。 |
+| 二维码看门狗与取消 | `createQrDecoder` 为每个在途请求维护独立超时定时器（默认/静态图 6000ms，摄像头单帧 1500ms），在回复、`onerror`、取消和 `dispose` 全部路径 `clearTimeout`；超时终止并释放 Worker，回退到保留像素的主线程解码。新增 `cancelPending()` 与扫码「取消」按钮，配合运行序号防止取消后迟到结果被当成错误提示。 |
+| Node 22.24.0 / 24.24.0 干净构建与测试 | 两个版本各自在全新临时目录执行 `npm ci --ignore-scripts`、`npm run build`、`npm test`、`npm run check:market`、`npm pack --dry-run --ignore-scripts` 全部退出码 0。两次 `client.js` 均为 378,633 字节且逐字节一致，SHA-256 为 `31ffad5b744a80dc7d2b60d2bee8f0606646561693e27a74b0a5feac72795e3f`。 |
+| 单测数量 | 共 107 项，`pass: 107, fail: 0, skipped: 0`（含 DSH `0.4.0-rc.1` 官方 `evaluatePluginCompatibility` 集成用例）。`npm audit --audit-level=moderate` 为 0 漏洞。 |
+| 打包文件 | `npm pack --dry-run --ignore-scripts --json` 为 18 个文件，与 0.2.1 相同。 |
+
+### 生产 profile 源码软链解耦（发布前基线）
+
+- 修改前在私有权限 `0700` 备份目录中保存了生产 profile 的 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`cordis.yml`、`cordis.patch.yml`（普通文件权限 `0600`），并记录原 `link:` 目标与文件 SHA-256。
+- 通过官方 `dsh plugin --profile web add --save-exact dsh-authenticator@0.2.1 --registry=https://registry.npmjs.org` 将生产 profile 中的 `link:` 依赖替换为精确版本 `"0.2.1"`。替换后 `node_modules/dsh-authenticator` 不再是符号链接，安装后的 `client.js` 哈希与原仓库文件逐字节一致，生产 profile `bundles` 仍包含该插件，`dsh-cleanup` 等其他依赖未改动。
+- 此操作未重启 `dsh-web.service`（切换前后内容哈希相同），服务保持 active。profile 内既有的 peer 提示经 `pnpm peers check` 确认全部来自 `@deepseek-ai/dsh-feishu` 及其依赖，不包含本插件；未代为批准第三方 `skills` 构建脚本。
+
+### 打包产物隔离 Chromium 端到端验收（23 / 23 通过）
+
+被测对象是 `npm pack` 产出的 `dsh-authenticator-0.2.2.tgz`，安装进全新临时 `DSH_HOME` 的测试 profile（安装目录为普通目录、非源码软链），在 DSH Web `0.4.0-rc.1`（Node.js 24.24.0）与真实 Chrome 中执行：
+
+- [x] 侧栏出现中文「蓝秒验证器」，点击进入面板，`.bs-root` 挂载且 `main` 插槽正常渲染。
+- [x] 创建合成密钥库、通过真实添加表单录入 3 个合成账户；打开第二个浏览器标签页并用同一密码解锁。
+- [x] A 页连续切换顶栏眼睛：IndexedDB 密文 SHA-256 完全不变（0 次写入），B 页保持解锁。
+- [x] A 页切换为「紧凑」视图：B 页同步渲染紧凑列表，且不锁屏。
+- [x] B 页打开添加弹窗并填写未保存草稿（服务名、账号、密钥）后，A 页切换排序方式：B 页弹窗保持打开、三项草稿原样保留且不锁屏；关闭 B 弹窗后偏好完成同步仍不锁屏。
+- [x] A 页点击「立即锁定」：B 页立即锁屏并显示「已从另一标签页锁定」；两页可用原密码重新解锁。
+- [x] A 页置顶账户（账户内容变更）：B 页按 0.2.2 声明的边界仍锁定并提示跨页更新。
+- [x] 锁屏状态下分别导入合成 `partial.bluesec`、`volume1.bluesec`：均留在恢复表单并显示「部分备份或分卷备份，锁屏状态下不能用它替换本地密钥库」的完整说明；导入声明数量不一致的文件显示 `badScope` 中文提示；三次拒绝前后本地 IndexedDB 密文 SHA-256 完全一致。
+- [x] 解锁后导入 `partial.bluesec`：预览显示「部分备份（仅允许增量合并）」范围卡片和「声明缺失账户数: 2」，按钮为「合并账户」，合并后本地 3 个原账户全部保留并新增 2 个（共 5 张卡）。
+- [x] 解锁后导入 `volume1.bluesec`：预览显示分卷警告及「卷序号/总卷数: 1 / 3」，主按钮仍为合并。
+- [x] 导入含外部 `icon` / `brandIcon` / `displayName` / `color` 的完整备份：预览出现「有 2 个账户包含外部图标或自定义显示名称等扩展字段…」提示（`{count}` 插值在真实 locale 服务中正常），合并成功且不报 `badParams`。
+- [x] 选择体积大于 2 MiB 且小于 16 MiB 的 `.bluesec` 文件：浏览器界面正常解密进入预览（取消预览不落盘）。
+- [x] 在页面中注入只接收 `postMessage`、永不回复也不报错的模拟 `Worker`：真实静态二维码识别先进入忙碌态，6 秒看门狗触发后 Worker 被 `terminate()`，主线程回退成功识别出二维码并进入「已识别」核对表单，无残留进度条或错误提示。
+- [x] 再次使用假死 `Worker` 粘贴图片后点击「取消」按钮：忙碌进度条和取消按钮立即消失、Worker 被终止且不显示错误；恢复原生 `Worker` 后弹窗正常关闭。
+- [x] 验收截图人工查看确认范围警告卡片在深色/浅色主题变量下可读、按钮层级正确。
+
+### 本轮未覆盖、仍需人工或后续验证的项目
+
+以下项目**未**在本次隔离环境中测试，不虚报为已完成：
+
+- [ ] Safari（WebKit）与 Firefox 真浏览器冒烟：重点核对剪贴板权限策略与原生 `<dialog>` 焦点/滚动。
+- [ ] 实体摄像头硬件权限弹窗、允许/拒绝路径及系统摄像头指示灯（无头测试环境无物理摄像头；逻辑层保留原有 track 停止与页面隐藏关闭逻辑）。
+- [ ] 用户日常已登录生产 origin 的人工点击走查（生产 profile 切换由 Host 端完成并验证服务与组合状态；用户浏览器内的 IndexedDB 不被触碰，页面重载后需用户本人解锁一次）。
+- [ ] 独立第三方安全审计（项目仍未做外部安全审计）。
+
+---
+
+## 0.2.1 历史验收记录
 
 2026-12-25，DSH Web `0.4.0-alpha.1`（Node.js 24.24.0）。本次为 DSH 版本适配：仅调整 `engines.dsh` 与发布资料，密钥库、备份、界面和语言资源代码沿用 0.2.0。使用公开 RFC 向量、合成账户和临时数据库，未读取真实账户或备份。
-
-## 0.2.1 适配验收
 
 | 检查项 | 本地结果 |
 |---|---|
