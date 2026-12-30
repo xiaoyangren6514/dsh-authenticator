@@ -2,7 +2,7 @@
 
 ## 0.2.3 缺陷修复、自动解锁与发布验收（2026-12-30）
 
-本版本（0.2.3）包含评审后缺陷修复、死代码清理与可选的自动解锁开关；`CHANGELOG.md` 记为 `[0.2.3] - 2026-12-30`。本地 `web` profile 已链接到工作区并重载插件（原 0.2.1 配置备份于 `~/.dsh/profile-backups/dsh-authenticator-0.2.1-20261230-153629/`），未重启 3080 服务；发布结果见本页后续「0.2.3 公开发布」记录。
+本版本（0.2.3）包含评审后缺陷修复、死代码清理与可选的自动解锁开关；`CHANGELOG.md` 记为 `[0.2.3] - 2026-12-30`。本地 `web` profile 先链接工作区完成验收，发布后已切回 npm 精确版本 `dsh-authenticator@0.2.3` 并重载插件（原 0.2.1 配置备份于 `~/.dsh/profile-backups/dsh-authenticator-0.2.1-20261230-153629/`，链接态备份于 `~/.dsh/profile-backups/dsh-authenticator-0.2.3-link-20261230-160425/`），未重启 3080 服务。
 
 ### 本轮修复与新增
 
@@ -29,6 +29,23 @@
 | 独立安全复核（两轮） | 首轮 F1–F9 全部确认修复；第二轮 R1/R2/R3 与 H1 确认闭环；未发现新的高危/中危安全缺陷或 XSS/原型污染/密钥泄漏；仅保留测试提示（main.jsx 状态机无组件级单测、严格字符集与 BlueSec 对齐而非穷尽所有不可见字符） |
 
 未覆盖：Safari/Firefox、实体摄像头、5000+ 账户的浏览器 UI 触发路径（仅单测）、自动解锁密钥损坏时 `autoUnlockFailed` 的浏览器交互路径（单测/逻辑覆盖）、独立第三方安全审计。
+
+### 0.2.3 公开发布
+
+2026-12-30 已完成 0.2.3 对外发布与线上验证：
+
+| 项目 | 结果 |
+|---|---|
+| npm 包 | [`dsh-authenticator@0.2.3`](https://www.npmjs.com/package/dsh-authenticator/v/0.2.3) |
+| npm 发布时间 | `2026-12-30T07:56:06.105Z`；`publishTimestamp: 1798617366` |
+| npm 发行包 | 18 个文件，`dist.shasum` 为 `5ffc6a37d72120bb1dce8d0d3cef3b320a376018`，`dist.integrity` 为 `sha512-q/40o59lXm+Sbt5is7ohmRZzwNfp5IrQG/5FngXnB7L34HqXJphWz3iKgSPEBUTMdHuvN52VT/Un1BgJTKPGpQ==`；下载的 npm tarball 内 18 个文件与仓库逐字节一致；`latest` 指向 `0.2.3` |
+| Git 标签 | `v0.2.3` 指向 `4d8ea0968eadc50cc06fb259c9f066f9a7169dc4`，与 npm `gitHead` 一致；市场索引时间戳提交 `eefeaddaf1a05ba8f421a2efea0ef3e33278d624` 在 `main` |
+| GitHub Release | [`v0.2.3`](https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.3)，发布时间 `2026-12-30T08:01:50Z` 并标记为 Latest；附件为 `dsh-authenticator-0.2.3.tgz`、`dsh-authenticator-0.2.3.zip` 和 `SHA256SUMS.txt`，下载附件与本地 `dist/` 逐字节一致并通过 SHA-256 校验 |
+| Pages 与市场索引 | [线上索引](https://xiaoyangren6514.github.io/dsh-authenticator/marketplace/index.json) 与仓库逐字节一致（SHA-256 `e36e6ee342bfb3ede659d1c6cc24c9b418f6d886200d367d4fc4442268f2526a`）；图标字节一致；DSH 官方解析器接受索引，安装目标为 `dsh-authenticator@0.2.3`，`publishTimestamp` 为 `1798617366`，26 个 Discover 查询全部命中 |
+| 发布后回归 | `npm run check` 120 项测试通过；`npm run check:market` 26 个查询全部命中；`npm audit --audit-level=moderate` 无已知漏洞 |
+| 本地 profile | `~/.dsh/profiles/web` 已使用 npm 精确版本 `dsh-authenticator@0.2.3`（非源码链接），插件管理器显示 `0.2.3` 且 `include:dsh-authenticator` 为 active；3080 未重启，页面刷新后加载 0.2.3 客户端 |
+
+附件 SHA-256：`dsh-authenticator-0.2.3.tgz` 为 `1e1980a058309b736185f3b8c0537b26ec87ae6c48be4e217109af48b0ab35a1`，`dsh-authenticator-0.2.3.zip` 为 `b4632176aa845a171f1c695b6a35a935e22e031d0b4e862788cfb2da7099d63d`。0.2.2 的 npm 包保留在 registry，但其未完成 `latest`/`main`/Pages/GitHub Release 分发；0.2.3 已完整发布并成为当前分发版本。
 
 ## 0.2.2 R0 热修与 DSH `0.4.0-rc.1` 适配验收（2026-12-27）
 
