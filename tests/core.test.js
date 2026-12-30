@@ -2,8 +2,26 @@ import assert from 'node:assert/strict'
 import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
-import { Problem, base32, merge, parseURI, secondsLeft, totp, validate } from '../src/otp.js'
-import { MAX, MAX_BACKUP_READ, backup, decodeLocal, derive, erase, load, passwordCheck, recover, save, unlock } from '../src/vault.js'
+import { Problem, base32, parseURI, secondsLeft, totp, validate } from '../src/otp.js'
+import {
+  MAX,
+  MAX_BACKUP_ITEMS,
+  MAX_BACKUP_READ,
+  autoUnlock,
+  backup,
+  clearRememberedKeys,
+  decodeLocal,
+  derive,
+  erase,
+  inspectBackupFile,
+  load,
+  loadRememberedKeys,
+  passwordCheck,
+  refreshRememberedKeys,
+  rememberKeys,
+  save,
+  unlock,
+} from '../src/vault.js'
 
 // RFC 6238, Appendix B. Base32 encodings of the 20-, 32- and 64-byte ASCII seeds.
 const ten = 'GEZDGNBVGY3TQOJQ'
@@ -170,22 +188,6 @@ test('otpauth rejects malformed, ambiguous and unsupported input', () => {
   assert.throws(() => parseURI(uri.replace('a+b', 'a%00b')), problem('badName'))
 })
 
-test('merge keeps existing accounts and the first valid copy of each canonical secret', () => {
-  const existing = [{ ...item, id: 'kept' }]
-  const incoming = [
-    { ...other, secret: `${ten}-${ten}`.toLowerCase() },
-    { ...other, id: 'spoof' },
-    { ...other, issuer: 'duplicate', secret: other.secret + '====' },
-  ]
-  const merged = merge(existing, incoming)
-  assert.equal(merged.length, 2)
-  assert.deepEqual(merged[0], existing[0])
-  assert.deepEqual(withoutId(merged[1]), other)
-  assert.ok(merged[1].id && merged[1].id !== 'spoof')
-  assert.throws(() => merge(existing, [other, { ...item, digits: 0 }]), problem('badParams'))
-  assert.deepEqual(existing, [{ ...item, id: 'kept' }])
-})
-
 test('password checks enforce trimmed minimum, total maximum and exact confirmation', async () => {
   passwordCheck('a'.repeat(6), 'a'.repeat(6))
   passwordCheck('a'.repeat(256), 'a'.repeat(256))
@@ -198,13 +200,13 @@ test('password checks enforce trimmed minimum, total maximum and exact confirmat
 })
 
 // Independent BS01 implementation using Node's native cipher API, without Web Crypto.
-function referenceKey(salt) {
-  return pbkdf2Sync(password, salt, 600_000, 32, 'sha256')
+function referenceKey(salt, passwordValue = password) {
+  return pbkdf2Sync(passwordValue, salt, 600_000, 32, 'sha256')
 }
-function referenceBackup(value, aad = 'BS01') {
+function referenceBackup(value, aad = 'BS01', passwordValue = password) {
   const salt = randomBytes(16),
     iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', referenceKey(salt), iv)
+  const cipher = createCipheriv('aes-256-gcm', referenceKey(salt, passwordValue), iv)
   cipher.setAAD(Buffer.from(aad))
   const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()])
   return Buffer.concat([Buffer.from('BS01'), salt, iv, cipher.getAuthTag(), body])
@@ -222,17 +224,27 @@ function referenceOpen(bytes, magic) {
   return JSON.parse(Buffer.concat([cipher.update(data.subarray(48)), cipher.final()]).toString('utf8'))
 }
 
-test('BS01 interoperates in both directions with Node crypto and restores fresh IDs', async () => {
+test('BS01 interoperates in both directions with Node crypto and generates fresh IDs', async () => {
   const items = [{ ...item, id: 'old' }, other]
   const first = await backup(items, password),
     second = await backup(items, password)
   assert.deepEqual(referenceOpen(first, 'BS01'), items)
   assert.notDeepEqual(first.slice(4, 20), second.slice(4, 20))
   assert.notDeepEqual(first.slice(20, 32), second.slice(20, 32))
-  const restored = await recover(referenceBackup([...items, item]), password)
-  assert.deepEqual(restored.map(withoutId), [item, other])
-  assert.notEqual(restored[0].id, 'old')
-  assert.notEqual(restored[0].id, restored[1].id)
+  const restored = (await inspectBackupFile(referenceBackup([...items, item]), password)).items
+  assert.deepEqual(restored.map(withoutId), [item, other, item])
+  assert.ok(restored.every(({ id }) => id !== 'old'))
+  assert.equal(new Set(restored.map(({ id }) => id)).size, 3)
+})
+
+test('new envelopes trim surrounding password whitespace while legacy raw envelopes still open', async () => {
+  const padded = '  ' + password + '  '
+  assert.deepEqual(referenceOpen(await backup([item], padded), 'BS01'), [item])
+  const trimmed = referenceBackup([item], 'BS01', password)
+  assert.deepEqual((await inspectBackupFile(trimmed, padded)).items.map(withoutId), [item])
+  const rawLegacy = referenceBackup([item], 'BS01', padded)
+  assert.deepEqual((await inspectBackupFile(rawLegacy, padded)).items.map(withoutId), [item])
+  await assert.rejects(inspectBackupFile(rawLegacy, password), problem('decrypt'))
 })
 
 test('BS01 authenticates salt, nonce, tag, ciphertext and envelope type', async () => {
@@ -241,14 +253,14 @@ test('BS01 authenticates salt, nonce, tag, ciphertext and envelope type', async 
     const corrupt = bytes.slice()
     corrupt[offset] ^= 1
     await assert.rejects(
-      recover(corrupt, password),
+      inspectBackupFile(corrupt, password),
       problem(offset === 0 ? 'badFile' : 'decrypt'),
       `byte ${offset}`,
     )
   }
-  await assert.rejects(recover(bytes, password + '!'), problem('decrypt'))
-  await assert.rejects(recover(bytes.slice(0, -1), password), problem('decrypt'))
-  await assert.rejects(recover(referenceBackup([item], 'DS01'), password), problem('decrypt'))
+  await assert.rejects(inspectBackupFile(bytes, password + '!'), problem('decrypt'))
+  await assert.rejects(inspectBackupFile(bytes.slice(0, -1), password), problem('decrypt'))
+  await assert.rejects(inspectBackupFile(referenceBackup([item], 'DS01'), password), problem('decrypt'))
   await assert.rejects(decodeLocal({ bytes }, password), problem('badFile'))
 })
 
@@ -265,13 +277,22 @@ test('recovery rejects invalid containers and validates every authenticated acco
     referenceBackup([]),
     referenceBackup({ items: [item] }),
   ]) {
-    await assert.rejects(recover(invalid, password), problem('badFile'))
+    await assert.rejects(inspectBackupFile(invalid, password), problem('badFile'))
   }
   await assert.rejects(
-    recover(referenceBackup([item, { ...other, secret: 'bad' }]), password),
+    inspectBackupFile(referenceBackup([item, { ...other, secret: 'bad' }]), password),
     problem('badKey'),
   )
-  await assert.rejects(backup(Array(20_000).fill(item), password), problem('tooLarge'))
+  const many = Array.from({ length: MAX_BACKUP_ITEMS + 1 }, (_, index) => ({
+    ...item,
+    account: 'user' + index,
+  }))
+  await assert.rejects(inspectBackupFile(referenceBackup(many), password), problem('tooMany'))
+  await assert.rejects(backup(Array(20_000).fill(item), password), problem('tooMany'))
+  await assert.rejects(
+    backup([{ ...item, padding: 'x'.repeat(MAX) }], password),
+    problem('tooLarge'),
+  )
 })
 
 function freshDatabase(t) {
@@ -296,7 +317,7 @@ async function storedRecords() {
   assert.equal(databases.length, 1)
   const db = await requestResult(indexedDB.open(databases[0].name))
   try {
-    assert.deepEqual([...db.objectStoreNames], ['vault'])
+    assert.deepEqual([...db.objectStoreNames].sort(), ['unlock', 'vault'])
     return await requestResult(db.transaction('vault').objectStore('vault').getAll())
   } finally {
     db.close()
@@ -317,7 +338,7 @@ test('IndexedDB stores one encrypted DS01 record and reopens it with the passwor
   assert.deepEqual(Object.keys(record).sort(), ['bytes', 'revision'])
   assert.equal(Buffer.from(record.bytes).includes(item.secret), false)
   assert.deepEqual(referenceOpen(record.bytes, 'DS01'), state)
-  await assert.rejects(recover(record.bytes, password), problem('badFile'))
+  await assert.rejects(inspectBackupFile(record.bytes, password), problem('badFile'))
   await assert.rejects(unlock(record, password + '!'), problem('decrypt'))
   const restored = await unlock(record, password)
   assert.deepEqual({ ...restored.data, items: restored.data.items.map(withoutId) }, state)
@@ -329,6 +350,69 @@ test('IndexedDB stores one encrypted DS01 record and reopens it with the passwor
   await assert.rejects(unlock(record, password), problem('stale'))
   record.bytes[32] ^= 1
   await assert.rejects(decodeLocal(record, password), problem('decrypt'))
+})
+
+test('remembered non-exportable keys auto-unlock and rotate with vault changes', async (t) => {
+  freshDatabase(t)
+  assert.deepEqual(await autoUnlock(), { enabled: false, session: null })
+  const keys = await derive(password)
+  assert.equal(await refreshRememberedKeys(keys), false)
+  const record = await save(undefined, { ...state, items: [item] }, keys)
+  await rememberKeys(keys)
+  const saved = await loadRememberedKeys()
+  assert.ok(saved?.key)
+  assert.equal(saved.key.extractable, false)
+  assert.equal(saved.salt.length, 16)
+  const auto = await autoUnlock()
+  assert.equal(auto.enabled, true)
+  assert.equal(auto.session.revision, record.revision)
+  assert.deepEqual(auto.session.data.items.map(withoutId), [item])
+  assert.equal(auto.session.keys.key.extractable, false)
+  assert.equal(await refreshRememberedKeys(keys), false)
+
+  const updated = await save(record, { ...state, items: [item], layout: 'compact' }, keys)
+  const reopened = await autoUnlock()
+  assert.equal(reopened.session.revision, updated.revision)
+  assert.equal(reopened.session.data.layout, 'compact')
+
+  const rotatedKeys = await derive('Rotated remembered pass 8')
+  const rotated = await save(updated, { ...state, items: [item] }, rotatedKeys)
+  assert.deepEqual(await autoUnlock(), { enabled: true, session: null })
+  assert.equal(await refreshRememberedKeys(rotatedKeys), true)
+  const refreshed = await autoUnlock()
+  assert.equal(refreshed.session.revision, rotated.revision)
+
+  await erase(await load())
+  assert.equal(await loadRememberedKeys(), null)
+  assert.deepEqual(await autoUnlock(), { enabled: false, session: null })
+  await clearRememberedKeys()
+  assert.equal(await loadRememberedKeys(), null)
+})
+
+test('upgrading a version 1 vault database adds the unlock store without losing records', async (t) => {
+  freshDatabase(t)
+  const request = indexedDB.open('dsh-totp-v1', 1)
+  const db = await new Promise((resolve, reject) => {
+    request.onupgradeneeded = () => request.result.createObjectStore('vault')
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  const record = { revision: 'legacy-revision', bytes: new Uint8Array([1, 2, 3]) }
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('vault', 'readwrite')
+    tx.objectStore('vault').put(record, 1)
+    tx.oncomplete = resolve
+    tx.onerror = () => reject(tx.error)
+  })
+  db.close()
+  assert.deepEqual(await load(), record)
+  const opened = await new Promise((resolve, reject) => {
+    const req = indexedDB.open('dsh-totp-v1')
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+  assert.deepEqual([...opened.objectStoreNames].sort(), ['unlock', 'vault'])
+  opened.close()
 })
 
 test('only one tab can create or update each revision, stale tabs cannot erase or resurrect it', async (t) => {
@@ -365,7 +449,7 @@ test('only one tab can create or update each revision, stale tabs cannot erase o
 test('a BS01 backup restores accounts into a fresh vault with an independent password', async (t) => {
   freshDatabase(t)
   const exported = await backup(state.items, password)
-  const items = await recover(exported, password)
+  const items = (await inspectBackupFile(exported, password)).items
   const localPassword = 'different local passphrase'
   await save(undefined, { ...state, items }, await derive(localPassword))
   const record = await load()

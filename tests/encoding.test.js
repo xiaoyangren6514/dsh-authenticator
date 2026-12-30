@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict'
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { defaults, parseURI, Problem, validate } from '../src/otp.js'
-import { backup, decodeLocal, passwordCheck, passwordHint, readCandidates, recover } from '../src/vault.js'
+import { defaults, parseURI, Problem, totp, validate } from '../src/otp.js'
+import { planRestore } from '../src/accounts.js'
+import {
+  backup,
+  decodeLocal,
+  inspectBackupFile,
+  passwordCheck,
+  passwordHint,
+} from '../src/vault.js'
 
 const item = { ...defaults, account: 'alice+otp@example.com', secret: 'GEZDGNBVGY3TQOJQ' }
 const password = '蓝色 山谷 7 | autumn'
@@ -37,14 +44,24 @@ test('issuer decoding still rejects conflicts, duplicate keys and invalid escape
   assert.throws(() => parse('', 'Blue+%ZZ'), problem('badURI'))
 })
 
-test('optional notes use label constraints and leave legacy account shapes unchanged', () => {
+test('optional notes accept BlueSec-compatible multiline text and leave legacy shapes unchanged', () => {
   for (const note of [undefined, '', '  ']) {
     assert.deepEqual(validate({ ...item, note }), item)
   }
   assert.deepEqual(validate({ ...item, note: ' 工作 ' }), { ...item, note: '工作' })
-  for (const note of [null, 1, 'a'.repeat(81), 'a\nb', 'a\u202Eb']) {
-    assert.throws(() => validate({ ...item, note }), problem('badName'))
+  assert.deepEqual(validate({ ...item, note: 'a\r\nb' }), { ...item, note: 'a\nb' })
+  assert.deepEqual(validate({ ...item, note: 'a'.repeat(200) }), { ...item, note: 'a'.repeat(200) })
+  for (const note of [null, 1, 'a'.repeat(201), 'a\tb', 'a\u202Eb', 'a\u200eb']) {
+    assert.throws(() => validate({ ...item, note }), problem('badNote'))
   }
+  // Legacy local records keep the older permissive character set readable.
+  assert.deepEqual(
+    validate(
+      { ...item, issuer: 'a\u200eb', note: 'a\u200eb', group: 'g\u200eg' },
+      { legacy: true },
+    ),
+    { ...item, issuer: 'a\u200eb', note: 'a\u200eb', group: 'g\u200eg' },
+  )
 })
 
 test('new passwords count trimmed Unicode code points and reject unpaired surrogates', async () => {
@@ -99,8 +116,75 @@ test('legacy DS01 and BS01 decryption still accepts passwords outside the new po
   assert.equal(data.items[0].secret, item.secret)
   const malformed = password + '\ud800'
   const file = legacyEnvelope('BS01', [item], malformed)
-  assert.equal((await recover(file, malformed))[0].secret, item.secret)
-  assert.equal((await readCandidates(file, malformed))[0].secret, item.secret)
+  assert.equal((await inspectBackupFile(file, malformed)).items[0].secret, item.secret)
+})
+
+test('new envelopes ignore surrounding password whitespace while legacy raw keys still open', async () => {
+  const basePass = 'Synthetic spaced pass 1'
+  const padded = ' ' + basePass + ' '
+  const trimmedEnvelope = legacyEnvelope('DS01', { items: [item], idle: 5, masked: true }, basePass)
+  assert.equal((await decodeLocal({ bytes: trimmedEnvelope }, padded)).data.masked, true)
+  const rawEnvelope = legacyEnvelope('DS01', { items: [item], idle: 5, masked: false }, padded)
+  assert.equal((await decodeLocal({ bytes: rawEnvelope }, padded)).data.items[0].secret, item.secret)
+  await assert.rejects(decodeLocal({ bytes: rawEnvelope }, basePass), problem('decrypt'))
+})
+
+test('local decoding preserves stored account IDs and repairs missing or duplicate IDs', async () => {
+  const items = [
+    { ...item, id: 'kept-a' },
+    { ...item, id: 'kept-b', account: 'second@example.com', secret: 'JBSWY3DPEHPK3PXP' },
+    { ...item, id: 'kept-a', account: 'third@example.com', secret: 'MFRGGZDFMZTWQ2LK' },
+    {
+      ...item,
+      account: 'fourth@example.com',
+      secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+    },
+  ]
+  const file = legacyEnvelope('DS01', { items, idle: 5, masked: true }, password)
+  const { data } = await decodeLocal({ bytes: file }, password)
+  assert.equal(data.items.length, 4)
+  assert.equal(data.items[0].id, 'kept-a')
+  assert.equal(data.items[1].id, 'kept-b')
+  assert.notEqual(data.items[2].id, 'kept-a')
+  assert.match(data.items[2].id, /^[0-9a-f-]{36}$/)
+  assert.match(data.items[3].id, /^[0-9a-f-]{36}$/)
+})
+
+test('legacy local records with older label characters remain readable and usable', async () => {
+  const legacy = { ...item, id: 'legacy-1', issuer: 'a\u200eb', note: 'a\u200eb' }
+  const file = legacyEnvelope('DS01', { items: [legacy], idle: 5, masked: true }, password)
+  const { data } = await decodeLocal({ bytes: file }, password)
+  assert.equal(data.items[0].issuer, 'ab')
+  assert.equal(data.items[0].note, 'ab')
+  assert.match(await totp(data.items[0], 59), /^\d{6}$/)
+  assert.throws(() => validate({ ...item, issuer: 'a\u200eb' }), problem('badName'))
+  assert.throws(() => validate({ ...item, group: 'g\u200eg' }), problem('badGroup'))
+  const exported = await backup(data.items, password)
+  const imported = await inspectBackupFile(exported, password)
+  assert.equal(imported.items[0].issuer, 'ab')
+  assert.equal(imported.items[0].note, 'ab')
+  assert.equal(imported.notes.textFallbackItems, 0)
+})
+
+test('legacy records whose names contain only removed characters preserve a usable name', async () => {
+  const legacy = {
+    ...item,
+    id: 'legacy-edge',
+    issuer: '\u200e',
+    account: '',
+    note: 'n\u200eote',
+    group: 'g\u200eg',
+  }
+  const file = legacyEnvelope('DS01', { items: [legacy], idle: 5, masked: true }, password)
+  const { data } = await decodeLocal({ bytes: file }, password)
+  assert.equal(data.items[0].issuer, '\u200e')
+  assert.equal(data.items[0].note, 'note')
+  assert.equal(data.items[0].group, 'gg')
+  const imported = await inspectBackupFile(await backup(data.items, password), password)
+  assert.equal(imported.items[0].issuer, '\u200e')
+  assert.equal(imported.items[0].note, 'note')
+  assert.equal(imported.items[0].group, 'gg')
+  assert.equal(imported.notes.textFallbackItems, 1)
 })
 
 test('preview retains conflicting accounts, canonicalizes each and generates new IDs', async () => {
@@ -111,18 +195,20 @@ test('preview retains conflicting accounts, canonicalizes each and generates new
     ],
     password,
   )
-  const preview = await readCandidates(file, password)
+  const preview = (await inspectBackupFile(file, password)).items
   assert.deepEqual(
     preview.map(({ id, ...fields }) => fields),
     [item, { ...item, digits: 8, note: 'Work' }],
   )
   assert.equal(new Set(preview.map(({ id }) => id)).size, 2)
   assert.ok(preview.every(({ id }) => id && id !== 'old'))
-  assert.equal((await recover(file, password)).length, 1)
-  await assert.rejects(readCandidates(file, password + '!'), problem('decrypt'))
+  const plan = planRestore([], preview)
+  assert.equal(plan.conflicts, 1)
+  assert.equal(plan.rows[0].options.length, 2)
+  await assert.rejects(inspectBackupFile(file, password + '!'), problem('decrypt'))
 })
 
 test('an invalid duplicate fails the entire preview', async () => {
   const file = await backup([item, { ...item, note: '\u2066' }], password)
-  await assert.rejects(readCandidates(file, password), problem('badName'))
+  await assert.rejects(inspectBackupFile(file, password), problem('badNote'))
 })

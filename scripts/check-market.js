@@ -12,7 +12,7 @@ const dsh = createRequire(resolve(installation, 'package.json'))
 const { parseMarketIndex, marketInstallTarget } = await import(
   pathToFileURL(dsh.resolve('@deepseek-ai/dsh-plugin-market-index'))
 )
-// DSH 0.4.0-rc.1 (like 0.4.0-alpha.1) ships its Discover search implementation as a compiled module.
+// Installed DSH ships its Discover search implementation as a compiled module (verified with 0.4.1-alpha.1).
 const market = dirname(dsh.resolve('@deepseek-ai/dsh-plugin-market/package.json'))
 const { MarketSearch } = await import(pathToFileURL(resolve(market, 'lib/types/search.js')))
 const source = new URL('../marketplace/index.json', import.meta.url)

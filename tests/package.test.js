@@ -7,7 +7,7 @@ const text = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8')
 test('built client, manifest, patch and locale resources agree', async () => {
   const pkg = JSON.parse(await text('package.json'))
   const lock = JSON.parse(await text('package-lock.json'))
-  assert.equal(pkg.version, '0.2.2')
+  assert.equal(pkg.version, '0.2.3')
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
   assert.deepEqual(lock.packages[''].engines, pkg.engines)
@@ -34,6 +34,9 @@ test('built client, manifest, patch and locale resources agree', async () => {
       'scopeLockedBlocked',
       'appearanceFallbackNote',
       'badScope',
+      'autoUnlock',
+      'autoUnlockHelp',
+      'autoUnlockFailed',
     ])
       assert.ok(messages[lang][key], `${lang}/${key}`)
     assert.ok(Object.values(messages[lang]).every(Boolean))

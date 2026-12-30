@@ -356,9 +356,10 @@ export function Editor({ item, submit, remove, report, groupHints = [] }) {
               </label>
               <label>
                 {t('note')}
-                <input
+                <textarea
                   name="note"
-                  maxLength={80}
+                  maxLength={200}
+                  rows={2}
                   defaultValue={initial.note || ''}
                   placeholder={t('noteExample')}
                 />

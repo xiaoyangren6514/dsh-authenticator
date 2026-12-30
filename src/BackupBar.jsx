@@ -2,7 +2,7 @@ import React from 'react'
 import { backupStatus } from './inventory.js'
 import { Icon, useT } from './components.jsx'
 
-export function formatBackupTime(at, locale) {
+function formatBackupTime(at, locale) {
   const date = new Date(at)
   if (Number.isNaN(date.getTime())) return ''
   try {
@@ -18,7 +18,7 @@ export function formatBackupTime(at, locale) {
   }
 }
 
-export function backupLabel(data, t, locale) {
+function backupLabel(data, t, locale) {
   const status = backupStatus(data)
   if (status.state === 'current') {
     return {

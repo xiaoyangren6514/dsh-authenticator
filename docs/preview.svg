@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" fill="none">
   <defs>
-    <linearGradient id="bsPreviewBg" x1="25" y1="12" x2="614" y2="292" gradientUnits="userSpaceOnUse">
+    <linearGradient id="bsPreviewBg" x1="25" y1="12" x2="614" y2="352" gradientUnits="userSpaceOnUse">
       <stop stop-color="#F2F9FF"/>
       <stop offset="1" stop-color="#E9EDFF"/>
     </linearGradient>
@@ -29,7 +29,8 @@
     </filter>
   </defs>
 
-  <rect width="640" height="300" rx="24" fill="url(#bsPreviewBg)"/>
+  <rect width="640" height="360" rx="24" fill="url(#bsPreviewBg)"/>
+  <g transform="translate(0 30)">
   <circle cx="51" cy="25" r="95" stroke="#B5D9FF" stroke-width="1.5" opacity="0.55"/>
   <circle cx="51" cy="25" r="72" stroke="#C5DCFF" stroke-width="1.5" opacity="0.5"/>
   <circle cx="590" cy="286" r="112" stroke="#BFCBFF" stroke-width="1.5" opacity="0.55"/>
@@ -100,5 +101,6 @@
     <circle cx="285" cy="36" r="13" stroke="#D8E4F8" stroke-width="3"/>
     <path d="M285 23A13 13 0 0 1 296.3 42.5" stroke="#4F97DE" stroke-width="3" stroke-linecap="round"/>
     <circle cx="285" cy="36" r="2.6" fill="#4F97DE"/>
+  </g>
   </g>
 </svg>

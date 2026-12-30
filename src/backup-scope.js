@@ -19,7 +19,7 @@ function sameScope(other, scope) {
 
 // Validate the optional cross-client scope declaration before any field projection strips it.
 // Field rules mirror the BlueSec BS01 scope contract: full, partial and volume are distinct.
-export function normalizeScope(value, count) {
+function normalizeScope(value, count) {
   check(value && typeof value === 'object' && !Array.isArray(value), 'badScope')
   check(typeof value.kind === 'string' && typeof value.batchId === 'string' && value.batchId.length <= 256, 'badScope')
   check(
@@ -74,5 +74,3 @@ export function inspectScope(raw) {
 }
 
 export const canReplaceScope = (scope) => !scope || scope.kind === 'full'
-export const isIncompleteScope = (scope) =>
-  Boolean(scope && (scope.kind === 'partial' || scope.kind === 'volume'))

@@ -9,6 +9,7 @@ import {
   finishRestore,
   planRestore,
   previewRestore,
+  retainIds,
 } from '../src/accounts.js'
 import { connectTabs, maskState, notifyChanged, watchVisibility } from '../src/privacy.js'
 import * as vault from '../src/vault.js'
@@ -60,6 +61,14 @@ test('same display name checks width, case, and visible fields, notes must be di
   assert.equal(resolveName(kept, { ...old, note: 'Updated' })[1].note, 'Updated')
   assert.equal(badges([old]).get('old'), 'Office')
 })
+test('same-account peer refreshes keep local account IDs', () => {
+  const local = [{ ...old, id: 'local-1' }]
+  const peer = [{ ...old, id: 'peer-1' }, { ...fresh, id: 'peer-2' }]
+  assert.deepEqual(
+    retainIds(local, peer).map((row) => row.id),
+    ['local-1', 'peer-2'],
+  )
+})
 test('replacing requires the selected matching entry and explicit verification, with no in-place mutation', () => {
   const before = [old, other]
   for (const resolution of [
@@ -97,11 +106,11 @@ test('locked restore leaves ciphertext intact on wrong password, damage, cancell
   setup(t)
   const record = await vault.save(undefined, { ...vault.empty, items: [old] }, await vault.derive(pass))
   const bytes = await vault.backup([other], filePass)
-  await assert.rejects(vault.readCandidates(bytes, 'wrong'), /decrypt/)
+  await assert.rejects(vault.inspectBackupFile(bytes, 'wrong'), /decrypt/)
   const damaged = bytes.slice()
   damaged[50] ^= 1
-  await assert.rejects(vault.readCandidates(damaged, filePass), /decrypt/)
-  const plan = planRestore([], await vault.readCandidates(bytes, filePass))
+  await assert.rejects(vault.inspectBackupFile(damaged, filePass), /decrypt/)
+  const plan = planRestore([], (await vault.inspectBackupFile(bytes, filePass)).items)
   assert.deepEqual(await vault.load(), record)
   const fields = confirmation(),
     request = { record, plan, fields, choices: {} }
@@ -184,6 +193,28 @@ test('storage fallback filters unrelated events, reports failed delivery and det
   }
   assert.equal(bus.send('lock'), false)
 })
+test('a failed lock marker is reported even when the broadcast channel is available', () => {
+  const sent = []
+  const host = {
+    localStorage: {
+      getItem: () => null,
+      setItem() {
+        throw Error('blocked')
+      },
+    },
+    BroadcastChannel: class {
+      postMessage(message) {
+        sent.push(message)
+      }
+      close() {}
+    },
+  }
+  const tabs = connectTabs(host, () => {})
+  assert.equal(tabs.send('lock'), false)
+  assert.deepEqual(sent, ['lock'])
+  assert.equal(tabs.send('prefs'), true)
+  tabs.close()
+})
 test('mask takes effect immediately and survives a failed write and a busy toggle', () => {
   const start = maskState(null, { type: 'init', hidden: false })
   const hidden = maskState(start, { type: 'toggle' })
@@ -262,6 +293,15 @@ test('export uses live stored items and requires an active session and independe
     /differentPassword/,
   )
   await assert.rejects(
+    vault.exportBackup(
+      expected,
+      { ...exportFields, password: ' ' + pass + ' ', repeat: ' ' + pass + ' ' },
+      active,
+      download,
+    ),
+    /differentPassword/,
+  )
+  await assert.rejects(
     vault.exportBackup(expected, { ...exportFields, current: 'wrong' }, active, download),
     /decrypt/,
   )
@@ -269,7 +309,7 @@ test('export uses live stored items and requires an active session and independe
   assert.equal(download.mock.callCount(), 0)
   await vault.exportBackup(expected, exportFields, active, download)
   assert.equal(download.mock.callCount(), 1)
-  const rows = await vault.recover(download.mock.calls[0].arguments[0], filePass)
+  const rows = (await vault.inspectBackupFile(download.mock.calls[0].arguments[0], filePass)).items
   assert.deepEqual(rows.map((row) => row.secret), [old.secret])
 })
 

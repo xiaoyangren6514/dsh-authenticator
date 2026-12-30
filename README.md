@@ -24,17 +24,18 @@ your recovery codes and verify a sign-in before removing your old authenticator.
 | Organization | Search services, accounts, notes and groups. Filter by group or pinned status. Choose cards or compact view and sort by account, service or custom order. |
 | Identity | Automatic local geometric icons for common service types plus optional explicit icon and six theme-derived color palettes. No remote icons. |
 | Privacy | New vaults hide codes by default. Copy while hidden, signal other tabs to lock, and check the vault revision when returning to a tab. |
+| Auto-unlock | Optional switch in **Security and backups**: store a non-exportable key in this browser to skip the password page when opening. Manual lock still applies to the current page. |
 | Backup | Password-protected `.bluesec` (BS01) backup and atomic preview/restore, including conflict selection and a last-export status indicator. |
 | Accessibility | Keyboard shortcuts (`/`, `N`, `Escape` in search), focus restoration for dialogs, visible labels and responsive controls in English and Chinese. |
 
 ## Installation
 
-Version **0.2.2** supports DSH `>=0.3.0-rc.3 <0.5.0-0` (0.3.x and 0.4.x, including `0.4.0-rc.1` prereleases; `0.5.0` prereleases excluded) and Node.js 22 or newer.
+Version **0.2.3** supports DSH `>=0.3.0-rc.3 <0.5.0-0` (0.3.x and 0.4.x, including `0.4.0-rc.1` and `0.4.1-alpha.1` prereleases; `0.5.0` prereleases excluded) and Node.js 22 or newer.
 
 1. Open **Plugins → Add plugin**. For a local install, extract the source archive and
    select the directory containing `package.json`. Keep the linked directory on disk.
    The client and QR worker are already built.
-2. Alternatively, enter `dsh-authenticator@0.2.2` when available on your npm registry.
+2. Alternatively, enter `dsh-authenticator@0.2.3` when available on your npm registry.
    If you enabled **Custom plugin indexes** and configured a source listing the plugin,
    search for **BlueSec Authenticator** under **Plugins → Discover**.
 3. Check the source and version, confirm installation and enable the plugin.
@@ -44,15 +45,17 @@ localhost so Web Crypto, IndexedDB and clipboard APIs are available.
 
 ## Using the authenticator
 
-1. On first use, create a vault password of at least 6 characters (a longer, less
-   predictable passphrase is safer) or restore a BlueSec backup. Enable automatic system
-   time on the device because TOTP depends on the clock.
+1. On first use, create a vault password of at least 6 characters (leading and trailing
+   whitespace is ignored; a longer, less predictable passphrase is safer) or restore a
+   BlueSec backup. Enable automatic system time on the device because TOTP depends on the clock.
 2. In the target service's two-step verification settings, obtain a setup QR code or key.
    Choose **Add account**. Select or drop an image in **QR code**, or paste a copied QR
    screenshot with Ctrl/⌘+V on any tab in the add dialog. Review the service, account
    and parameters, then save.
    Groups are optional. Notes are useful when two different keys share the same service and
-   account name. The service icon can be detected locally or picked manually.
+   account name. The service icon can be detected locally or picked manually. Groups are
+   limited to 24 characters. Notes may span lines and are limited to 200 characters,
+   matching BlueSec backups.
 3. New vaults show dots by default. Click the dots to copy the code without spaces.
    The header eye toggles display for the current page session only; it does not write
    to the vault or force other tabs to lock. Change the persistent unlock default with
@@ -67,8 +70,8 @@ localhost so Web Crypto, IndexedDB and clipboard APIs are available.
 6. Switching between DSH panels keeps this page's unlocked session, so you do not need to
    re-enter the password each time. Other browser tabs and leaving the page follow the
    configured idle timeout (default 5 minutes). Click the lock control to lock immediately
-   and signal other tabs on the same browser origin. Layout, sort, default-mask and backup
-   metadata writes broadcast a non-locking `prefs` hint; peers re-read and decrypt IndexedDB
+   and signal other tabs on the same browser origin. Layout, sort, idle-timeout, default-mask
+   and backup metadata writes broadcast a non-locking `prefs` hint; peers re-read and decrypt IndexedDB
    and refresh only when canonical account contents match. Account edits, pinning, order
    changes, password changes and vault replacement/erase still lock other unlocked tabs.
 
@@ -82,7 +85,9 @@ clears the query. Dialog focus is returned to the opening control when possible.
   Other DSH sessions on the same origin share that vault. There is no sync.
 - **Back up** from the status bar or **Security and backups**. Export requires the current
   vault password, and the backup password must be at least 6 characters and different from
-  the vault password. Store the `.bluesec` file and its password separately. Neither
+  the vault password. Passwords ignore leading and trailing whitespace when deriving keys,
+  matching BlueSec; existing local vaults that included such whitespace still open with
+  their original password. Store the `.bluesec` file and its password separately. Neither
   password can be recovered by DSH or this plugin.
 - The backup status fingerprint covers account contents (including order, pinning, group,
   note, icon and palette) and ignores local random IDs. View and sort preferences are
@@ -99,17 +104,21 @@ clears the query. Dialog focus is returned to the opening control when possible.
   `DELETE`; it does not verify the old password. Use it only when intentionally abandoning
   the vault.
 - Local vaults use DS01 envelopes, backups use BS01, both authenticated with AES-256-GCM.
-  Local DS01 writes remain capped at 2 MiB; reading BS01 files allows up to 16 MiB for
-  external single-volume compatibility, with format validation and revision-checked
-  IndexedDB replacement. Random local IDs and optional UI fields from older builds are
-  handled without requiring migration.
+  Local DS01 writes remain capped at 2 MiB; reading BS01 files allows up to 16 MiB and
+  5,000 accounts for external single-volume compatibility, with format validation and
+  revision-checked IndexedDB replacement. Random local IDs and optional UI fields from
+  older builds are handled without requiring migration.
 - BlueSec cross-client scope metadata (`backupScope`) is checked **before** fields are
   mapped. `partial` or `volume` files cannot replace a local vault while locked (unlock
   first and merge, or use a complete single-volume backup). Unlocked merges keep existing
-  local accounts and show scope warnings for partial/volume inputs. Unknown external icon
-  identifiers and custom display-name metadata fall back to local automatic appearance
-  with a visible preview notice; secrets, algorithm parameters, counts and scope claims
-  are never silently truncated.
+  local accounts and show scope warnings for partial/volume inputs. BlueSec notes up to
+  200 characters, including line breaks, keep their content and line breaks; surrounding
+  whitespace is trimmed. Unknown external icon
+  identifiers, icon modes and custom display-name metadata fall back to local automatic
+  appearance with a visible preview notice; secrets, algorithm parameters, counts and scope
+  claims are never silently truncated. Local groups remain limited to 24 characters;
+  BlueSec accepts up to 20, so longer group names may be ignored when a backup is opened
+  there.
 
 ## Security model
 
@@ -119,12 +128,22 @@ and recheck its revision after decryption. Export rechecks before download. Retu
 tabs conceal the panel until the revision and lock marker have been checked. The unlocked
 session survives DSH panel switches in page memory until idle expiry, manual lock, page
 hide or plugin unload; it is never written to storage. Browsers can restrict storage and
-cross-tab delivery, so check each tab on shared devices.
+cross-tab delivery, so check each tab on shared devices. If a lock marker cannot be stored,
+the current tab still broadcasts the lock and asks you to lock other tabs manually.
 
 The plugin never sends keys or codes to a model and provides no agent tools to read
 them. Sensitive data in memory cannot be guaranteed to be erased instantly. Use a
 trusted browser and DSH host. Same-origin scripts, extensions, screen sharing, screen
 automation and the system clipboard are outside the vault's protection boundary.
+
+**Auto-unlock** is off by default. When enabled in **Security and backups**, the
+derived AES key is stored as a non-exportable `CryptoKey` in this browser's IndexedDB
+so reopening the plugin skips the password page. Anyone who can use this browser
+profile, including same-origin scripts, can then decrypt the vault without the
+password; enable it only on a trusted device. Turning the switch off, changing the
+password (which rotates the key), or erasing the vault removes or replaces the stored
+key. Manual lock, idle expiry and cross-tab lock keep the current page locked until it
+is refreshed or reopened.
 
 The plugin performs no telemetry or network fetching. QR images and camera frames are
 processed locally. jsQR runs in a same-origin Blob Worker; if workers are unavailable,
@@ -143,7 +162,8 @@ and cloud sync are not supported.
 
 - Public package, repository and npm name: **`dsh-authenticator`**.
 - Installed DSH title: **BlueSec Authenticator** (English) / **蓝秒验证器** (Chinese).
-- Version: `0.2.2`; tested with DSH `0.4.0-rc.1` and `0.4.0-alpha.1`. DSH 0.3.x remains supported.
+- Version: `0.2.3`; tested with DSH `0.4.0-rc.1`, `0.4.0-alpha.1` and `0.4.1-alpha.1`.
+  The declared range starts at `0.3.0-rc.3` and excludes all `0.5.0` prereleases.
 - Earlier local builds used the unpublished package name `dsh-totp`. The IndexedDB name
   remains `dsh-totp-v1`, encrypted formats remain DS01/BS01, and the runtime panel/locale
   identifiers remain `dsh-totp` so existing vaults and panel selection survive the rename.
@@ -164,7 +184,8 @@ npm pack --dry-run --ignore-scripts
 
 Run these commands from the source tree. Tests cover TOTP vectors, vault and backup
 formats, concurrent updates, recovery, clipboard timing, account organization, worker
-fallback and packaged resources.
+fallback and packaged resources, plus ID stability, cross-client notes/password whitespace,
+backup input limits and the installed DSH compatibility evaluator.
 jsQR is bundled with its license in [`NOTICE.txt`](NOTICE.txt); React is provided by DSH.
 
 ## Documentation and license

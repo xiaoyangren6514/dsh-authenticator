@@ -104,7 +104,7 @@ export function NameReview({ items, candidate, save, now, masked, cancel }) {
       ) : (
         <label>
           {t('distinctNote')}
-          <input name="note" maxLength={80} defaultValue={candidate.note || ''} required />
+          <textarea name="note" maxLength={200} rows={2} defaultValue={candidate.note || ''} required />
         </label>
       )}
       <div className="bs-line">
@@ -156,6 +156,11 @@ export function RestoreReview({ plan, locked, replace, submit, cancel }) {
       {plan.notes?.appearanceItems > 0 && (
         <p className="bs-appearanceNote" role="status">
           {t('appearanceFallbackNote', { count: plan.notes.appearanceItems })}
+        </p>
+      )}
+      {plan.notes?.textFallbackItems > 0 && (
+        <p className="bs-appearanceNote" role="status">
+          {t('legacyTextNote', { count: plan.notes.textFallbackItems })}
         </p>
       )}
       {plan.conflicts > 0 && <p>{t('chooseVariant')}</p>}

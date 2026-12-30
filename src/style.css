@@ -33,12 +33,12 @@
 .bs-root * {
   box-sizing: border-box;
 }
-.bs-root :is(h1, h2, p, fieldset, button, input, select, summary) {
+.bs-root :is(h1, h2, p, fieldset, button, input, select, textarea, summary) {
   margin: 0;
   letter-spacing: normal;
   line-height: 1.5;
 }
-.bs-root :is(button, input, select, summary) {
+.bs-root :is(button, input, select, textarea, summary) {
   font: inherit;
   color: inherit;
 }
@@ -70,6 +70,7 @@
 .bs-root button,
 .bs-root input,
 .bs-root select,
+.bs-root textarea,
 .bs-search {
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
@@ -141,14 +142,19 @@
   min-width: 0;
 }
 .bs-root input,
-.bs-root select {
+.bs-root select,
+.bs-root textarea {
   width: 100%;
   font-size: 14px;
   font-weight: 400;
   padding: 10px 12px;
   min-height: 44px;
 }
-.bs-root input::placeholder {
+.bs-root textarea {
+  resize: vertical;
+}
+.bs-root input::placeholder,
+.bs-root textarea::placeholder {
   color: var(--dsw-alias-label-secondary);
   opacity: 1;
 }
@@ -1102,7 +1108,8 @@
     font-size: clamp(21px, 6.5cqw, 28px);
   }
   .bs-root input,
-  .bs-root select {
+  .bs-root select,
+  .bs-root textarea {
     font-size: 16px;
   }
   .bs-card {

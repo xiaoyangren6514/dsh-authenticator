@@ -147,7 +147,10 @@ test('external icon and display metadata fall back visibly without dropping secr
   }
   assert.equal(inspected.notes.appearanceItems, 2)
   assert.equal(inspected.notes.displayNames, 1)
-  assert.deepEqual((await vault.readCandidates(bytes, pass)).map((r) => r.secret), raw.map((r) => r.secret))
+  assert.deepEqual(
+    (await vault.inspectBackupFile(bytes, pass)).items.map((r) => r.secret),
+    raw.map((r) => r.secret),
+  )
 
   const plan = planRestore([], inspected.items, { scope: inspected.scope, notes: inspected.notes })
   assert.equal(plan.scope, undefined)
@@ -155,11 +158,54 @@ test('external icon and display metadata fall back visibly without dropping secr
   assert.ok(!Object.hasOwn(planRestore([], inspected.items), 'scope'))
 
   // Parameter and injection constraints remain strict.
-  await assert.rejects(vault.readCandidates(legacyEnvelope('BS01', [{ ...base, tone: 99 }]), pass), /badParams/)
+  await assert.rejects(vault.inspectBackupFile(legacyEnvelope('BS01', [{ ...base, tone: 99 }]), pass), /badParams/)
   await assert.rejects(
-    vault.readCandidates(legacyEnvelope('BS01', [{ ...base, note: '\u202e' }]), pass),
-    /badName/,
+    vault.inspectBackupFile(legacyEnvelope('BS01', [{ ...base, note: '\u202e' }]), pass),
+    /badNote/,
   )
+})
+
+test('non-string icons and incompatible icon modes fall back with a preview notice', async () => {
+  const raw = [
+    { ...base, icon: 42 },
+    { ...other, icon: { id: 'external' } },
+    {
+      ...base,
+      issuer: 'Third',
+      secret: 'MFRGGZDFMZTWQ2LK',
+      icon: null,
+      iconMode: 'letter',
+    },
+    { ...other, issuer: 'Fourth', iconMode: 'auto' },
+  ]
+  const inspected = await vault.inspectBackupFile(legacyEnvelope('BS01', raw), pass)
+  assert.equal(inspected.items.length, 4)
+  assert.ok(inspected.items.every((row) => row.icon === undefined))
+  assert.equal(inspected.notes.appearanceItems, 3)
+})
+
+test('BlueSec-compatible long and multiline notes import without rejection', async () => {
+  const note = 'line one\nline two\n' + 'x'.repeat(170)
+  const inspected = await vault.inspectBackupFile(
+    legacyEnvelope('BS01', [{ ...base, note }]),
+    pass,
+  )
+  assert.equal(inspected.items[0].note, note)
+  await assert.rejects(
+    vault.inspectBackupFile(
+      legacyEnvelope('BS01', [{ ...base, note: 'x'.repeat(201) }]),
+      pass,
+    ),
+    /badNote/,
+  )
+})
+
+test('historical backups with now-forbidden invisible characters import after normalization', async () => {
+  const raw = [{ ...base, issuer: 'Legacy\u200eName', note: 'a\u200eb\u200fc' }]
+  const inspected = await vault.inspectBackupFile(legacyEnvelope('BS01', raw), pass)
+  assert.equal(inspected.items[0].issuer, 'LegacyName')
+  assert.equal(inspected.items[0].note, 'abc')
+  assert.equal(inspected.notes.textFallbackItems, 1)
 })
 
 test('backup read limit is 16 MiB while local DS01 writes remain capped at 2 MiB', async () => {
@@ -167,7 +213,7 @@ test('backup read limit is 16 MiB while local DS01 writes remain capped at 2 MiB
   const bytes = legacyEnvelope('BS01', [largeItem, { ...other, pad: 'y'.repeat(400 * 1024) }])
   assert.ok(bytes.length > vault.MAX && bytes.length < vault.MAX_BACKUP_READ)
   assert.equal((await vault.inspectBackupFile(bytes, pass)).items.length, 2)
-  await assert.rejects(vault.readCandidates(bytes.subarray(0, 20), pass), /badFile/)
+  await assert.rejects(vault.inspectBackupFile(bytes.subarray(0, 20), pass), /badFile/)
 
   const prior = globalThis.indexedDB
   globalThis.indexedDB = new IDBFactory()
@@ -181,6 +227,16 @@ test('backup read limit is 16 MiB while local DS01 writes remain capped at 2 MiB
   } finally {
     globalThis.indexedDB = prior
   }
+})
+
+test('backups with too many accounts are rejected before building a preview', async () => {
+  const items = Array.from({ length: vault.MAX_BACKUP_ITEMS + 1 }, (_, index) => ({
+    ...base,
+    account: 'user' + index,
+  }))
+  const bytes = legacyEnvelope('BS01', items)
+  await assert.rejects(vault.inspectBackupFile(bytes, pass), /tooMany/)
+  await assert.rejects(vault.backup(items, pass), /tooMany/)
 })
 
 test('partial and volume backups cannot replace while locked, but can merge into an unlocked vault', async () => {
@@ -232,13 +288,16 @@ test('decodeWithKeys reopens newer same-key ciphertext and rejects rotated, dama
     globalThis.indexedDB = prior
   })
   const keys = await vault.derive(pass)
-  const record = await vault.save(undefined, { ...vault.empty, items: [base], layout: 'cards' }, keys)
+  const stored = { ...base, id: 'kept-account' }
+  const record = await vault.save(undefined, { ...vault.empty, items: [stored], layout: 'cards' }, keys)
   const first = await vault.decodeWithKeys(record, keys)
+  assert.equal(first.data.items[0].id, 'kept-account')
   assert.equal(sameAccountSnapshot(first.data, (await vault.decodeLocal(record, pass)).data), true)
 
-  const prefsOnly = await vault.save(record, { ...vault.empty, items: [base], layout: 'compact' }, keys)
+  const prefsOnly = await vault.save(record, { ...vault.empty, items: [stored], layout: 'compact' }, keys)
   const refreshed = await vault.decodeWithKeys(prefsOnly, keys)
   assert.equal(refreshed.data.layout, 'compact')
+  assert.equal(refreshed.data.items[0].id, 'kept-account')
   assert.equal(sameAccountSnapshot(first.data, refreshed.data), true)
   assert.equal(sameAccountSnapshot(first.data, { ...refreshed.data, layout: 'cards' }), true)
   assert.equal(sameAccountSnapshot(first.data, { ...refreshed.data, items: [{ ...base, pinned: true }] }), false)

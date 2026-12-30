@@ -12,7 +12,7 @@ only if the final public owner or package name changes.
 | English title | `BlueSec Authenticator · 2FA / MFA / TOTP` |
 | Installed DSH title | `蓝秒验证器` / `BlueSec Authenticator` |
 | Author | `fly` |
-| Version | `0.2.2` |
+| Version | `0.2.3` |
 | Category | 安全与隐私 / Security & privacy |
 | GitHub / source | `https://github.com/xiaoyangren6514/dsh-authenticator` |
 | Repository topics | `dsh`, `dsh-plugin`, `deepseek-harness`, `authenticator`, `totp`, `otp`, `2fa`, `mfa`, `two-factor-authentication`, `multi-factor-authentication`, `security`, `privacy`, `local-first`, `webcrypto` |
@@ -70,8 +70,8 @@ proprietary migration QR codes, passkeys, push approvals, SMS or cloud sync.
 ## Assets and links
 
 - Package icon: `icon.svg` (also copied to `marketplace/icon.svg`).
-- Feature illustration: `docs/preview.svg` or its rasterized 2x copy
-  `docs/preview.png` (1280×600, 160,296 bytes); it is a text-free concept
+- Feature illustration: `docs/preview.svg` (640×360, 16:9) or its rasterized 2x copy
+  `docs/preview.png` (1280×720, 175,679 bytes); it is a text-free concept
   illustration, **not an authenticated UI screenshot**. Label it accordingly
   when a directory requires real captures.
 - Source and issues: GitHub repository above.

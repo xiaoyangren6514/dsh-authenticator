@@ -60,8 +60,12 @@ const pairs = {
   ],
   lastBackup: ['上次备份', 'Last backup'],
   badGroup: [
-    '分组名称最多 24 个字符，不能包含控制字符。',
-    'Group names can be up to 24 characters and cannot contain control characters.',
+    '分组名称最多 24 个字符，不能包含控制字符或双向控制字符。',
+    'Group names can be up to 24 characters and cannot contain control or bidirectional characters.',
+  ],
+  badNote: [
+    '备注最多 200 个字符，可换行，不能包含控制字符或双向控制字符。',
+    'Notes can be up to 200 characters, may span lines, and cannot contain control or bidirectional characters.',
   ],
   note: ['账户备注（可选）', 'Account note (optional)'],
   noteExample: ['例如：工作、个人、新密钥', 'Work, personal, new key'],
@@ -261,7 +265,6 @@ const pairs = {
   ],
   download: ['下载备份', 'Download backup'],
   exported: ['已请求下载，请确认文件已保存', 'Download requested. Check the saved file.'],
-  imported: ['新增账户数', 'Accounts added'],
   merge: ['合并账户', 'Merge accounts'],
   firstRestore: [
     '先验证备份并核对账户，再设置新的本地密码。',
@@ -294,6 +297,10 @@ const pairs = {
   decrypt: ['密码不正确或数据已损坏。', 'Incorrect password or damaged data.'],
   badFile: ['文件格式错误或内容无效。', 'Invalid file format or data.'],
   tooLarge: ['数据超过 2 MiB 限制。', 'Data exceeds the 2 MiB limit.'],
+  tooMany: [
+    '备份或预览包含的账户数量超过上限（5000 个），操作未执行。请拆分备份或使用完整的备份工具处理。',
+    'The backup or preview contains more accounts than the limit (5,000), so the operation was not performed. Split the backup or use a full backup tool.',
+  ],
   noItems: ['请先添加账户。', 'Add an account first.'],
   storage: [
     '无法访问本地存储，请检查浏览器权限和剩余空间。',
@@ -312,6 +319,18 @@ const pairs = {
     'Click a code to copy it, even when hidden. Rings show seconds left.',
   ],
   defaultMask: ['解锁后默认隐藏验证码（顶栏眼睛只临时改变本次显示）', 'Hide codes by default after unlock (header eye is temporary for this session)'],
+  autoUnlock: [
+    '打开验证器时自动解锁（跳过密码输入）',
+    'Auto-unlock when opening the authenticator (skip the password prompt)',
+  ],
+  autoUnlockHelp: [
+    '开启后会在本浏览器 IndexedDB 保存不可导出的密钥，任何能使用此浏览器配置的人都可以不输入密码直接查看验证码。仅在可信设备上开启；手动锁定后本次页面保持锁定，刷新或重新打开后才会自动解锁。',
+    'When enabled, a non-exportable key is stored in this browser IndexedDB; anyone who can use this browser profile can view codes without the password. Enable only on a trusted device. Manual lock keeps this page locked until you refresh or reopen it.',
+  ],
+  autoUnlockFailed: [
+    '自动解锁失败，请输入密钥库密码。',
+    'Auto-unlock failed. Enter the vault password.',
+  ],
   scopePartial: ['部分备份（仅允许增量合并）', 'Partial backup (merge only)'],
   scopePartialHelp: [
     '此文件声明只包含部分账户，不能用来重建或替换完整密钥库。合并时不会删除本地已有账户；请妥善核对缺失数量。',
@@ -331,6 +350,10 @@ const pairs = {
   appearanceFallbackNote: [
     '有 {count} 个账户包含外部图标或自定义显示名称等扩展字段；导入后将使用本地自动图标/名称显示，密钥与算法参数不变。',
     '{count} account(s) include external icon or custom display-name fields. Local automatic icons and names will be used after import; secrets and algorithm parameters are unchanged.',
+  ],
+  legacyTextNote: [
+    '有 {count} 个账户包含旧版不可见字符；可移除的字符已在导入时清理，若服务或账号名称仅由不可见字符组成则保留原名称。',
+    '{count} account(s) included invisible legacy characters; removable characters were cleaned on import, and a service or account name made only of invisible characters is kept as-is.',
   ],
   badScope: [
     '备份范围声明缺失、格式错误或数量不一致，未导入。请核对完整的 .bluesec 备份文件。',

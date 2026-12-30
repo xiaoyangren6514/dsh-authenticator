@@ -102,6 +102,21 @@ export function sameNames(items, candidate) {
   return items.filter((row) => row.id !== candidate.id && nameKey(row) === name)
 }
 
+// A peer preference refresh re-decodes the same account set. Keep this tab's IDs so
+// dialogs that already reference an account (remove, edit, name review) stay valid.
+export function retainIds(previous = [], next = []) {
+  const bySecret = new Map(previous.map((row) => [row.secret, row.id])),
+    used = new Set()
+  return next.map((row) => {
+    const id = bySecret.get(row.secret)
+    if (id && !used.has(id)) {
+      used.add(id)
+      return { ...row, id }
+    }
+    return row
+  })
+}
+
 // Number collisions in vault order, independent of sorting, filtering and pinning.
 export function badges(items) {
   const groups = new Map(),

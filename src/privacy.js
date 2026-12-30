@@ -29,14 +29,18 @@ export function connectTabs(host, receive, name = 'dsh-totp') {
     close: bus.close,
     marker: readLock,
     send(kind) {
+      let marked = true
       if (kind === 'lock') {
         try {
           const marker = crypto.randomUUID()
           host.localStorage.setItem(key, marker)
           seen = marker
-        } catch {}
+        } catch {
+          marked = false
+        }
       }
-      return bus.send(kind)
+      const sent = bus.send(kind) !== false
+      return marked && sent
     },
     missedLock() {
       return seen !== readLock()

@@ -42,23 +42,59 @@ export function base32(input) {
   return { secret, bytes }
 }
 
-function label(value, max = 80, key = 'badName') {
-  check(
-    typeof value === 'string' &&
-      value.length <= max &&
-      !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value),
-    key,
-  )
+// Shared with BlueSec's cross-client rules: reject invisible/bidi controls that can
+// spoof a service or account label, while allowing ZWJ/ZWNJ used by emoji/scripts.
+const UNSAFE_TEXT =
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2028\u2029\u2060-\u2069\ufeff]/u
+// Notes may contain line breaks (normalized to \n); every other control is rejected.
+const UNSAFE_NOTE =
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2028\u2029\u2060-\u2069\ufeff]/u
+// Older local vaults could store characters the current rules reject. Decoding those
+// records keeps the previous set readable; new input and backup imports stay strict.
+const LEGACY_TEXT = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u
+const LEGACY_NOTE = /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u
+// Characters older versions allowed that the stricter rules reject. Local records and
+// historical backups are normalized by removing these from text fields before validation.
+const LEGACY_ONLY = /[\u0080-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u2060-\u2065\ufeff]/gu
+const NOTE_MAX = 200
+
+export function cleanLegacyText(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return { item, changed: false }
+  let changed = false
+  const next = { ...item }
+  for (const key of ['issuer', 'account', 'note', 'group']) {
+    if (typeof next[key] !== 'string') continue
+    const cleaned = next[key].replace(LEGACY_ONLY, '')
+    if (cleaned !== next[key]) {
+      next[key] = cleaned
+      changed = true
+    }
+  }
+  return { item: next, changed }
+}
+
+function label(value, max = 80, key = 'badName', pattern = UNSAFE_TEXT) {
+  check(typeof value === 'string' && value.length <= max && !pattern.test(value), key)
   return value.trim()
 }
 
-export function validate(item) {
+function noteLabel(value, legacy) {
+  if (value === undefined) return ''
+  check(typeof value === 'string', 'badNote')
+  const text = value.replace(/\r\n?/g, '\n').trim()
+  if (!text) return ''
+  check([...text].length <= NOTE_MAX && !(legacy ? LEGACY_NOTE : UNSAFE_NOTE).test(text), 'badNote')
+  return text
+}
+
+export function validate(item, { legacy = false } = {}) {
   check(item && typeof item === 'object', 'badFile')
   const { algorithm, digits, period, pinned } = item
-  const issuer = label(item.issuer),
-    account = label(item.account),
-    note = item.note === undefined ? '' : label(item.note)
-  const group = item.group === undefined ? '' : label(item.group, GROUP_MAX, 'badGroup')
+  const pattern = legacy ? LEGACY_TEXT : UNSAFE_TEXT
+  const issuer = label(item.issuer, 80, 'badName', pattern),
+    account = label(item.account, 80, 'badName', pattern),
+    note = noteLabel(item.note, legacy)
+  const group = item.group === undefined ? '' : label(item.group, GROUP_MAX, 'badGroup', pattern)
   check(item.icon === undefined || item.icon === '' || ACCOUNT_ICONS.includes(item.icon), 'badParams')
   check(
     item.tone === undefined || (Number.isInteger(item.tone) && item.tone >= 0 && item.tone < TONE_COUNT),
@@ -131,24 +167,12 @@ export function parseURI(raw) {
   })
 }
 
-export function merge(existing, incoming) {
-  const seen = new Set(existing.map((a) => a.secret)),
-    result = existing.slice()
-  for (const candidate of incoming) {
-    const item = validate(candidate)
-    if (seen.has(item.secret)) continue
-    seen.add(item.secret)
-    result.push({ ...item, id: crypto.randomUUID() })
-  }
-  return result
-}
-
 export function secondsLeft(period, seconds) {
   return period - (seconds % period)
 }
 
 export async function totp(item, seconds) {
-  const { algorithm, secret, digits, period } = validate(item)
+  const { algorithm, secret, digits, period } = validate(item, { legacy: true })
   check(Number.isSafeInteger(seconds) && seconds >= 0, 'clockError')
   const { bytes } = base32(secret)
   const data = new DataView(new ArrayBuffer(8))

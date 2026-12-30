@@ -77,3 +77,22 @@ test('replacement updates the revision, lock marker and timer; clear drops the s
   store.clear()
   assert.equal(store.get(), null)
 })
+
+test('peer preference refresh re-arms the idle deadline without extending local activity', () => {
+  const { store, advance } = clock()
+  store.remember({ keys, data: { ...data, idle: 5 }, revision: 'rev-1', lock: 'lock-1' })
+  advance(4 * 60000)
+  store.update({ ...data, idle: 15 }, 'rev-2')
+  advance(60000)
+  assert.ok(store.get())
+  advance(9 * 60000)
+  assert.ok(store.get())
+  advance(60000)
+  assert.equal(store.get(), null)
+
+  store.remember({ keys, data: { ...data, idle: 5 }, revision: 'rev-3', lock: 'lock-2' })
+  advance(30000)
+  store.update({ ...data, idle: 1 }, 'rev-4')
+  advance(30000)
+  assert.equal(store.get(), null)
+})

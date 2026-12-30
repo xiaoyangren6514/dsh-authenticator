@@ -4,6 +4,56 @@ All notable changes to BlueSec Authenticator (`dsh-authenticator`) are recorded
 here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and releases use [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-30
+
+### Added
+
+- Optional **Auto-unlock when opening the authenticator** switch in **Security and
+  backups**. When enabled, the non-exportable derived key is stored in this browser's
+  IndexedDB so reopening the plugin skips the password page. Manual lock, idle expiry and
+  cross-tab lock keep the current page locked until refresh or reopen. Disabling the
+  switch or erasing the vault removes the stored key; password changes and locked vault
+  replacement rotate it. Anyone with access to the browser profile can decrypt while this
+  is enabled.
+
+### Fixed
+
+- Keep local account IDs stable across preference-only peer refreshes, local decoding and
+  DSH panel switches. Removing an account from an open dialog while another tab changes
+  prefs no longer silently keeps it, and editing no longer fails with a self-duplicate.
+- Treat deferred preference refreshes as pending work instead of a stale revision.
+  Returning to a tab while the restore preview is open or a save/export is in flight keeps
+  the vault unlocked; previews stay open and pending preferences apply afterwards.
+- Preference writes, including the idle timeout, use the non-locking `prefs` signal. Peer
+  idle-timeout changes re-arm the in-memory expiry timer without resetting the idle touch
+  time. Resuming from a DSH panel switch applies preference-only changes with the existing
+  key and honors a shortened idle deadline before showing accounts. Locked tabs refresh
+  their stored revision on preference changes, and a stale unlock retries once against
+  the latest revision.
+- BlueSec compatibility: notes up to 200 characters with line breaks are accepted;
+  surrounding whitespace is ignored for password derivation while legacy local vaults
+  still open with their original password; non-string icon values, incompatible icon modes
+  and custom display metadata fall back visibly instead of failing the whole backup;
+  backup import and export are capped at 5,000 accounts before preview or sealing.
+- A manual lock still broadcasts when the lock marker cannot be stored and the current tab
+  warns to lock other tabs manually.
+- New labels/groups/notes use the stricter BlueSec bidi and control-character rules.
+  Older local records and historical backups have legacy-only invisible characters removed
+  during normalization where possible, and backup previews disclose how many accounts were
+  adjusted.
+
+### Changed
+
+- Removed the test-only `recover` and `readCandidates` vault exports that bypassed scope
+  checks; backup tests use `inspectBackupFile`.
+- The DSH compatibility evaluator test now runs by default through a pinned
+  `@deepseek-ai/dsh-app-boot` dev dependency and covers 0.4.1/0.4.2 prerelease and stable
+  versions.
+- Corrected the 0.2.2 marketplace publication timestamp and updated compatibility and
+  behavior documentation.
+- Removed the unused test-only `merge` helper, unused `isIncompleteScope`, unreferenced
+  export markers and an obsolete localization key; no runtime behavior change.
+
 ## [0.2.2] - 2026-12-27
 
 ### Fixed
@@ -123,6 +173,7 @@ and releases use [Semantic Versioning](https://semver.org/).
   synchronized manual lock, period-bound clipboard feedback, instant masking,
   URI issuer compatibility and Unicode-aware password checks.
 
+[0.2.3]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.3
 [0.2.2]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.2
 [0.2.1]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.1
 [0.2.0]: https://github.com/xiaoyangren6514/dsh-authenticator/releases/tag/v0.2.0

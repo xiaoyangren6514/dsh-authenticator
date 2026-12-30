@@ -19,7 +19,7 @@ function embeddedWorkerSource() {
   return typeof __QR_WORKER_SOURCE__ === 'string' ? __QR_WORKER_SOURCE__ : ''
 }
 
-export const WORKER_TIMEOUT_MS = 6000
+const WORKER_TIMEOUT_MS = 6000
 
 export function createQrDecoder(options = {}) {
   const HostWorker = options.Worker === undefined ? globalThis.Worker : options.Worker

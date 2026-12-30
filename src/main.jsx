@@ -28,6 +28,7 @@ import {
   groupOptions,
   planRestore,
   resolveName,
+  retainIds,
   sameNames,
   visibleAccounts,
 } from './accounts.js'
@@ -56,6 +57,7 @@ export const inject = ['slots', 'locale']
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(feature, messages))
   const sessions = createSessionStore()
+  const auto = { attempted: false, suppressed: false }
   ctx.effect(() => {
     const clear = () => sessions.clear()
     window.addEventListener('pagehide', clear)
@@ -76,7 +78,7 @@ export function apply(ctx) {
       <Text.Provider value={t}>
         <section className="bs-root" lang={locale.active}>
           <style>{css}</style>
-          <App locale={locale.active} sessions={sessions} />
+          <App locale={locale.active} sessions={sessions} auto={auto} />
         </section>
       </Text.Provider>
     )
@@ -111,6 +113,7 @@ function Alert({ message }) {
       differentPassword: 'password',
       verifyNew: 'verified',
       badGroup: 'group',
+      badNote: 'note',
     }[message]
     const field =
       message === 'decrypt'
@@ -197,7 +200,7 @@ function Gate({ existing, submit, open, busy, error }) {
   )
 }
 
-function Settings({ data, save, open, onDefaultMask }) {
+function Settings({ data, save, open, onDefaultMask, autoUnlock, onAutoUnlock }) {
   const t = useT()
   return (
     <>
@@ -209,6 +212,15 @@ function Settings({ data, save, open, onDefaultMask }) {
         />
         <span>{t('defaultMask')}</span>
       </label>
+      <label className="bs-choice">
+        <input
+          type="checkbox"
+          checked={autoUnlock}
+          onChange={(e) => onAutoUnlock(e.target.checked)}
+        />
+        <span>{t('autoUnlock')}</span>
+      </label>
+      <small>{t('autoUnlockHelp')}</small>
       <label>
         {t('idle')}
         <select value={data.idle} onChange={(e) => save({ ...data, idle: Number(e.target.value) })}>
@@ -238,7 +250,7 @@ function Settings({ data, save, open, onDefaultMask }) {
   )
 }
 
-function App({ locale, sessions }) {
+function App({ locale, sessions, auto }) {
   const t = useT(),
     [loaded, setLoaded] = useState(false),
     [fatal, setFatal] = useState(''),
@@ -263,9 +275,12 @@ function App({ locale, sessions }) {
     data = session?.data,
     stateRef = useRef(),
     pendingPrefs = useRef(false),
-    refreshingPrefs = useRef(false)
+    refreshingPrefs = useRef(false),
+    peerRefreshRef = useRef(null)
   stateRef.current = { session, record, modal, busy }
   const [mask, dispatchMask] = useReducer(maskState, { hidden: true, pending: false })
+  const [autoUnlock, setAutoUnlock] = useState(false)
+  const autoUnlockBusy = useRef(false)
   const [plan, setPlan] = useState(null)
   const labels = useMemo(() => badges(data?.items || []), [data?.items])
   const prefs = useMemo(() => preferencesOf(data), [data?.layout, data?.sort])
@@ -314,6 +329,7 @@ function App({ locale, sessions }) {
   const showGate = useCallback(async (message = '') => {
     const id = ++epoch.current
     channel.current?.acknowledgeLock()
+    pendingPrefs.current = false
     clearTimeout(timeout.current)
     working.current = false
     setBusy(false)
@@ -337,16 +353,50 @@ function App({ locale, sessions }) {
     }
   }, [])
   const lock = useCallback(async (message = '') => {
+    auto.suppressed = true
     sessions.clear()
     await showGate(message)
-  }, [sessions, showGate])
+  }, [auto, sessions, showGate])
   const resume = useCallback(async () => {
     const id = ++epoch.current
     const cached = sessions.get()
     if (!cached) {
+      clearTimeout(timeout.current)
+      working.current = false
+      setBusy(false)
+      setToast('')
+      setFatal('')
+      report('')
+      open()
+      resetFilter()
+      if (!auto.attempted && !auto.suppressed) {
+        auto.attempted = true
+        try {
+          check(window.isSecureContext && window.crypto?.subtle && window.indexedDB, 'insecure')
+          const result = await vault.autoUnlock()
+          if (epoch.current !== id) return
+          if (result.enabled) setAutoUnlock(true)
+          if (result.session) {
+            check(!channel.current?.missedLock(), 'remoteLock')
+            const { keys, data, revision } = result.session
+            setRecord({ revision })
+            enter(keys, data, revision)
+            setLoaded(true)
+            return
+          }
+          await showGate(result.enabled ? 'autoUnlockFailed' : '')
+          return
+        } catch (e) {
+          if (epoch.current !== id) return
+          await showGate(e instanceof Problem ? e.message : 'storage')
+          return
+        }
+      }
+      auto.attempted = true
       await showGate('')
       return
     }
+    auto.attempted = true
     channel.current?.acknowledgeLock()
     clearTimeout(timeout.current)
     working.current = false
@@ -358,8 +408,16 @@ function App({ locale, sessions }) {
     resetFilter()
     try {
       check(window.isSecureContext && window.crypto?.subtle && window.indexedDB, 'insecure')
-      await vault.requireCurrent({ revision: cached.revision })
-      check(cached.lock === channel.current?.marker(), 'remoteLock')
+      const latest = await vault.load()
+      check(latest, 'stale')
+      let nextData = cached.data
+      if (latest.revision !== cached.revision) {
+        check(cached.lock === channel.current?.marker(), 'remoteLock')
+        const fresh = await vault.decodeWithKeys(latest, cached.keys)
+        check(cached.lock === channel.current?.marker(), 'remoteLock')
+        check(sameAccountSnapshot(cached.data, fresh.data), 'stale')
+        nextData = { ...fresh.data, items: retainIds(cached.data.items, fresh.data.items) }
+      } else check(cached.lock === channel.current?.marker(), 'remoteLock')
       const current = sessions.get()
       if (!current) {
         if (epoch.current === id) await showGate('')
@@ -367,10 +425,17 @@ function App({ locale, sessions }) {
       }
       if (current !== cached) throw new Problem('stale')
       if (epoch.current !== id) return
+      const idle = Number.isFinite(nextData.idle) && nextData.idle > 0 ? nextData.idle : vault.empty.idle
+      if (Date.now() - cached.touched >= idle * 60000 || Date.now() < cached.touched) {
+        sessions.clear()
+        if (epoch.current === id) await showGate('')
+        return
+      }
+      if (latest.revision !== cached.revision) sessions.update(nextData, latest.revision)
       last.current = cached.touched
-      setRecord({ revision: cached.revision })
-      setSession({ keys: cached.keys, data: cached.data })
-      dispatchMask({ type: 'init', hidden: cached.data.masked })
+      setRecord({ revision: latest.revision })
+      setSession({ keys: cached.keys, data: nextData })
+      dispatchMask({ type: 'init', hidden: nextData.masked })
       setNow(seconds())
       setLoaded(true)
     } catch (e) {
@@ -378,14 +443,37 @@ function App({ locale, sessions }) {
       sessions.clear()
       await showGate(e instanceof Problem ? e.message : 'storage')
     }
-  }, [sessions, showGate])
+  }, [auto, sessions, showGate])
   const refreshFromPeer = useCallback(async () => {
     const snap = stateRef.current
-    if (!snap.session || !snap.record) return true
-    if (working.current || snap.busy || snap.modal === 'preview') {
-      pendingPrefs.current = true
-      return false
+    if (!snap.session) {
+      if (refreshingPrefs.current) {
+        pendingPrefs.current = true
+        return false
+      }
+      if (working.current || snap.busy) {
+        pendingPrefs.current = true
+        return false
+      }
+      const id = epoch.current
+      refreshingPrefs.current = true
+      try {
+        const latest = await vault.load()
+        if (epoch.current !== id || stateRef.current.session) return true
+        const revision = latest?.revision
+        if (revision !== stateRef.current.record?.revision) {
+          setRecord(latest ? { revision } : undefined)
+        }
+        return true
+      } finally {
+        refreshingPrefs.current = false
+        if (pendingPrefs.current && !working.current && !stateRef.current.busy) {
+          pendingPrefs.current = false
+          queueMicrotask(() => peerRefreshRef.current?.())
+        }
+      }
     }
+    if (!snap.record) return true
     if (refreshingPrefs.current) {
       pendingPrefs.current = true
       return false
@@ -395,39 +483,49 @@ function App({ locale, sessions }) {
     refreshingPrefs.current = true
     try {
       const latest = await vault.load()
-      if (epoch.current !== id || stateRef.current.session !== base) return false
-      if (!latest) throw new Problem('stale')
+      if (epoch.current !== id || stateRef.current.session !== base) return true
+      check(latest, 'stale')
+      if (channel.current?.missedLock()) throw new Problem('remoteLock')
       if (latest.revision === stateRef.current.record?.revision) return true
       const fresh = await vault.decodeWithKeys(latest, base.keys)
       const current = stateRef.current
-      if (epoch.current !== id || current.session !== base) return false
+      if (epoch.current !== id || current.session !== base) return true
       if (channel.current?.missedLock()) throw new Problem('remoteLock')
-      // Never apply a non-account message to a stale item set. Account changes keep R0 lock semantics.
-      if (!sameAccountSnapshot(base.data, fresh.data)) {
-        if (current.modal) {
-          pendingPrefs.current = true
-          return false
-        }
-        throw new Problem('stale')
-      }
-      if (working.current || current.busy || current.modal === 'preview') {
+      // Only preference/metadata changes may refresh an unlocked tab. Account or key changes
+      // keep the existing cross-tab lock semantics.
+      check(sameAccountSnapshot(base.data, fresh.data), 'stale')
+      if (working.current || current.busy) {
         pendingPrefs.current = true
         return false
       }
+      const nextData = { ...fresh.data, items: retainIds(base.data.items, fresh.data.items) }
+      const idle = Number.isFinite(nextData.idle) && nextData.idle > 0 ? nextData.idle : vault.empty.idle
+      if (Date.now() - last.current >= idle * 60000 || Date.now() < last.current) {
+        void lock()
+        return true
+      }
       setRecord({ revision: latest.revision })
-      setSession((prev) => (prev === base ? { ...prev, data: fresh.data } : prev))
-      sessions.update(fresh.data, latest.revision)
+      setSession((prev) => (prev === base ? { ...prev, data: nextData } : prev))
+      sessions.update(nextData, latest.revision)
       return true
     } finally {
       refreshingPrefs.current = false
+      if (pendingPrefs.current && !working.current && !stateRef.current.busy) {
+        pendingPrefs.current = false
+        queueMicrotask(() => peerRefreshRef.current?.())
+      }
     }
-  }, [sessions])
+  }, [lock, sessions])
   const requestPeerRefresh = useCallback(() => {
     refreshFromPeer().catch((e) => {
       const message = e instanceof Problem ? e.message : 'storage'
-      if (['stale', 'storage', 'remoteLock'].includes(message)) void lock(message)
+      if (['stale', 'storage', 'remoteLock'].includes(message)) {
+        pendingPrefs.current = false
+        void lock(message)
+      }
     })
   }, [lock, refreshFromPeer])
+  peerRefreshRef.current = requestPeerRefresh
   useEffect(() => {
     channel.current = connectTabs(window, (kind) => {
       const action = peerMessageAction(kind)
@@ -440,6 +538,8 @@ function App({ locale, sessions }) {
     resume()
     return () => {
       epoch.current++
+      peerRefreshRef.current = null
+      pendingPrefs.current = false
       channel.current?.close()
       clearTimeout(timeout.current)
       window.removeEventListener('pagehide', hide)
@@ -454,8 +554,7 @@ function App({ locale, sessions }) {
       root,
       async () => {
         check(!channel.current?.missedLock(), 'remoteLock')
-        const ok = await refreshFromPeer()
-        check(ok, 'stale')
+        await refreshFromPeer()
       },
       (error) => lock(error instanceof Problem ? error.message : 'storage'),
     )
@@ -498,11 +597,23 @@ function App({ locale, sessions }) {
     if (mask.pending) dispatchMask({ type: 'writing' })
   }, [mask.pending])
   useEffect(() => {
-    if (!modal && !busy && pendingPrefs.current && data) {
+    if (modal !== 'settings') return
+    let active = true
+    vault.loadRememberedKeys()
+      .then((saved) => {
+        if (active) setAutoUnlock(Boolean(saved))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [modal])
+  useEffect(() => {
+    if (!busy && !working.current && pendingPrefs.current && (data || record)) {
       pendingPrefs.current = false
       requestPeerRefresh()
     }
-  }, [modal, busy, data, requestPeerRefresh])
+  }, [busy, data, record, requestPeerRefresh])
 
   async function perform(fn) {
     if (working.current) return
@@ -539,6 +650,9 @@ function App({ locale, sessions }) {
     if (!alive()) return
     const saved = await vault.save(record, next, keys)
     notifyChanged(window, channel.current, notify)
+    try {
+      await vault.refreshRememberedKeys(keys)
+    } catch {}
     if (!alive()) return
     setRecord({ revision: saved.revision })
     if (!session) enter(keys, next, saved.revision)
@@ -573,6 +687,21 @@ function App({ locale, sessions }) {
     dispatchMask({ type: 'init', hidden })
     if (data && hidden !== data.masked) save({ ...data, masked: hidden }, true, 'prefs')
   }
+  async function changeAutoUnlock(next) {
+    if (autoUnlockBusy.current || !session) return
+    autoUnlockBusy.current = true
+    const previous = autoUnlock
+    setAutoUnlock(next)
+    try {
+      if (next) await vault.rememberKeys(session.keys)
+      else await vault.clearRememberedKeys()
+    } catch (e) {
+      setAutoUnlock(previous)
+      report(e instanceof Problem ? e.message : 'storage')
+    } finally {
+      autoUnlockBusy.current = false
+    }
+  }
   function saveOrder(nextItems) {
     perform(async (alive) => {
       await commit(alive, withPreferences(data, { items: nextItems }), session.keys, t('done'), true)
@@ -605,6 +734,7 @@ function App({ locale, sessions }) {
       if (modal === 'reset') {
         check(confirm === 'DELETE', 'confirmErase')
         await vault.erase(record)
+        setAutoUnlock(false)
         notifyChanged(window, channel.current)
         if (alive()) lock()
       } else if (modal === 'restore') {
@@ -634,9 +764,23 @@ function App({ locale, sessions }) {
         if (!alive()) return
         await commit(alive, data, await vault.derive(password), t('done'))
       } else if (record) {
-        const unlocked = await vault.unlock(record, password)
+        let unlocked,
+          revision = record.revision
+        try {
+          unlocked = await vault.unlock(record, password)
+        } catch (e) {
+          if (!(e instanceof Problem) || e.message !== 'stale') throw e
+          const latest = await vault.load()
+          check(latest, 'stale')
+          unlocked = await vault.unlock(latest, password)
+          revision = latest.revision
+        }
         check(!channel.current?.missedLock(), 'remoteLock')
-        if (alive()) enter(unlocked.keys, unlocked.data, record.revision)
+        if (alive()) {
+          setRecord({ revision })
+          enter(unlocked.keys, unlocked.data, revision)
+          void vault.refreshRememberedKeys(unlocked.keys).catch(() => {})
+        }
       } else {
         vault.passwordCheck(password, repeat)
         await commit(alive, vault.empty, await vault.derive(password))
@@ -883,9 +1027,11 @@ function App({ locale, sessions }) {
           {modal === 'settings' && (
             <Settings
               data={data}
-              save={(next) => save(next, true)}
+              save={(next) => save(next, true, 'prefs')}
               open={open}
               onDefaultMask={changeDefaultMask}
+              autoUnlock={autoUnlock}
+              onAutoUnlock={changeAutoUnlock}
             />
           )}
           {['edit', 'add'].includes(modal) && (

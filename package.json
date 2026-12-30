@@ -1,6 +1,6 @@
 {
   "name": "dsh-authenticator",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Local TOTP authenticator for DeepSeek Harness (DSH). Generate 2FA/MFA codes with QR import, an encrypted vault, auto-lock and encrypted backups.",
   "type": "module",
   "license": "MIT",
@@ -101,9 +101,10 @@
     "prepublishOnly": "npm run check"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-app-boot": "0.4.1-alpha.1",
     "esbuild": "0.28.2",
-    "jsqr": "1.4.0",
     "fake-indexeddb": "6.2.4",
+    "jsqr": "1.4.0",
     "qrcode": "1.5.4",
     "semver": "7.8.6"
   }

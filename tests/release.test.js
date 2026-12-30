@@ -18,7 +18,7 @@ test('release manifest identifies the public package and required files', async 
   assert.equal(lock.packages[''].name, pkg.name)
   assert.equal(lock.version, pkg.version)
   assert.equal(lock.packages[''].version, pkg.version)
-  assert.equal(pkg.version, '0.2.2')
+  assert.equal(pkg.version, '0.2.3')
   assert.equal(pkg.private, undefined)
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.author, 'fly <longquankey@126.com>')
@@ -82,7 +82,7 @@ test('release manifest identifies the public package and required files', async 
   assert.match(patch, new RegExp(`name: ${pkg.name}`))
   assert.match(patch, /id: dsh-authenticator/)
   assert.match(await read('LICENSE'), /MIT License[\s\S]*Copyright \(c\) 2026 fly\n/)
-  assert.match(await read('CHANGELOG.md'), /## \[0\.2\.2\]/)
+  assert.match(await read('CHANGELOG.md'), /## \[0\.2\.3\]/)
   const workflow = await read('.github/workflows/ci.yml')
   assert.match(workflow, /node-version: \[22, 24\]/)
   assert.match(workflow, /npm test/)
@@ -99,11 +99,17 @@ test('DSH compatibility range covers 0.3.x and 0.4.x prereleases but excludes al
     '0.4.0-beta.1',
     '0.4.0-rc.1',
     '0.4.0',
+    '0.4.1-alpha.1',
+    '0.4.1',
+    '0.4.2-alpha.1',
+    '0.4.2',
     '0.4.9',
   ])
     assert.ok(semver.satisfies(version, pkg.engines.dsh, options), version)
   for (const version of [
     '0.3.0-rc.2',
+    '0.5.0-0',
+    '0.5.0-alpha.0',
     '0.5.0-alpha.1',
     '0.5.0-beta.1',
     '0.5.0-rc.1',
@@ -114,20 +120,37 @@ test('DSH compatibility range covers 0.3.x and 0.4.x prereleases but excludes al
     assert.ok(!semver.satisfies(version, pkg.engines.dsh, options), version)
 })
 
-test('installed DSH compatibility evaluator agrees with the declared range', {
-  skip: !process.env.DSH_INSTALL_DIR,
-}, async () => {
-  const { createRequire } = await import('node:module')
+test('DSH compatibility evaluator agrees with the declared range', async (t) => {
   const { pathToFileURL } = await import('node:url')
   const path = await import('node:path')
-  const dsh = createRequire(path.resolve(process.env.DSH_INSTALL_DIR, 'package.json'))
-  const { evaluatePluginCompatibility } = await import(
-    pathToFileURL(dsh.resolve('@deepseek-ai/dsh-app-boot')).href
-  )
+  let url
+  if (process.env.DSH_INSTALL_DIR) {
+    const { createRequire } = await import('node:module')
+    const dsh = createRequire(path.resolve(process.env.DSH_INSTALL_DIR, 'package.json'))
+    url = pathToFileURL(dsh.resolve('@deepseek-ai/dsh-app-boot')).href
+  } else {
+    try {
+      url = import.meta.resolve('@deepseek-ai/dsh-app-boot')
+    } catch {
+      t.skip('@deepseek-ai/dsh-app-boot is not installed')
+      return
+    }
+  }
+  const { evaluatePluginCompatibility } = await import(url)
   const pkg = await json('package.json')
-  for (const runtime of ['0.3.0-rc.3', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0'])
+  for (const runtime of [
+    '0.3.0-rc.3',
+    '0.4.0-alpha.1',
+    '0.4.0-rc.1',
+    '0.4.0',
+    '0.4.1-alpha.1',
+    '0.4.1',
+    '0.4.2-alpha.1',
+    '0.4.2',
+    '0.4.9',
+  ])
     assert.equal(evaluatePluginCompatibility(pkg, {}, runtime), undefined, runtime)
-  for (const runtime of ['0.5.0-alpha.1', '0.5.0-rc.1', '0.5.0'])
+  for (const runtime of ['0.3.0-rc.2', '0.5.0-alpha.1', '0.5.0-rc.1', '0.5.0'])
     assert.ok(evaluatePluginCompatibility(pkg, {}, runtime)?.requirements['engines.dsh'], runtime)
 })
 
@@ -153,7 +176,7 @@ test('localized descriptions and plugin detail documents meet DSH metadata rules
     const svg = await read(imagePath)
     assert.match(
       svg,
-      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="640" height="300" viewBox="0 0 640 300"/,
+      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="640" height="360" viewBox="0 0 640 360"/,
     )
     assert.doesNotMatch(svg, /<(?:text|script|style|foreignObject|image)\b/i)
     assert.doesNotMatch(svg, /\bon[a-z]+\s*=/i)
@@ -164,7 +187,7 @@ test('localized descriptions and plugin detail documents meet DSH metadata rules
   const png = await readFile(new URL('docs/preview.png', root))
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   assert.equal(png.readUInt32BE(16), 1280)
-  assert.equal(png.readUInt32BE(20), 600)
+  assert.equal(png.readUInt32BE(20), 720)
   assert.ok(png.length < 2 * 1024 * 1024)
 })
 
